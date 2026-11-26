@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "standard": "Q/ME/BD—GZ013 V1.3 8.12 要求1/要求3",
+  "id": "R09",
+  "title": "阀岛安全24V输出：安全不满足必须立即切断",
+  "checkpoints": [
+    61
+  ],
+  "basis": "8.12-要求1：安全设备信号须串入该工位安全24V电的控制逻辑；要求3：不允许延时接通——安全不满足必须立刻切断",
+  "note": "实测：共 16 个 *_Safety_Power 输出，全部位于 SafetyZoneNN_Out",
+  "target_regex": "_Safety_Power",
+  "safety_signal_regex": "(?i)(powerOn\\d+|generalSafety|SafetyUserGlobal|_Safety_|Safety_Ok)",
+  "delay_regex": "(?i)(TON|TOF|TP\\b|#?T\\d+\\b|IEC_Timer|timer)",
+  "allow_constant_true": false
+}

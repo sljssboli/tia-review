@@ -1,0 +1,605 @@
+# AGENTS.md — tia-review 开发规范（给 Agent 读的）
+
+> 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
+> 当前状态：**阶段 A 与 B1 已完成**（A1/A3/A3.5/A4/A5/A6/A2′ + B1），已落地规则 R01–R03；A2 降级为 A2′，A7 取消。
+> **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
+> 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
+> **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
+
+---
+
+## 0. 30 秒上手
+
+```powershell
+# 环境（已验证，勿更换）
+#   PowerShell 5.1.19041 x64   ← 只有它能加载 Openness 程序集
+#   Python 3.12.14             ← 只用标准库，禁止 pip install
+
+# 1) 确认 TIA 已打开工程，并列出实例
+#    A 无界面直开工程文件（实测 30s 打开，不需要先开博途；推荐）
+#      -Project "D:\...\xxx.ap19"
+#    B 附着已打开的实例（TIA 已开工程时才用）
+#      powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\probe_instances.ps1
+
+# 2) 全量导出（块 + UDT + 变量表 + AML + DB 快照）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\export_all.ps1 `
+    -Out C:\tx\run1 -ProjectNameLike "*PLC19*" `
+    -Dll "C:\Program Files\Siemens\Automation\Portal V17\PublicAPI\V17\Siemens.Engineering.dll"
+
+# 3) 解析
+python -m tia_review parse --in C:\tx\run1 --out model
+
+# 4) 看缺口（这一步比看结论重要）
+python -m tia_review report --model model --out rpt
+```
+
+期望产物：`model\project.json`、`model\blocks.jsonl`、`model\parse-report.json`、`rpt\coverage.md`。
+
+---
+
+## 1. 不可违反的 6 条
+
+| # | 规则 | 违反后果 |
+|---|---|---|
+| 1 | **只读**：禁止 `Save / Download / Delete / Import`。结束只 `Dispose()`。**唯一例外**：`-Compile`，且必须同时满足「自建无界面实例 + 显式开关 + 永不 Save + 编完即 Dispose」（见坑 22，已获用户授权） | 影响用户编辑现场，不可接受 |
+| 2 | **不静默**：任何"没解析出来"必须落成 `warning` 或计数，禁止 `pass` / 空列表了事 | 会重演 23 个块静默归零的事故 |
+| 3 | **零第三方依赖**：只用标准库（`xml.etree`、`dataclasses`、`json`、`argparse`、`re`） | 现场机器装不了包 |
+| 4 | **按本地名匹配 XML**，禁止按命名空间 URI 硬编码 | V19 起 `FlgNet/v4→v5`，硬匹配会**静默返回 0 条** |
+| 5 | **分层不跨界**：`parse/*` 只产出 `ir.*`；`rules/*` 只消费 `ir.*`；不得互传 ElementTree 节点 | IR 失去隔离意义，规则随 XML 形态腐烂 |
+| 6 | **不复刻参考1 的 105 条规则** | 它在真实工程上 97% 是噪声，复刻=复刻噪声 |
+
+---
+
+## 2. 环境事实（已验证，别再试错）
+
+| 项 | 事实 |
+|---|---|
+| TIA 已装版本 | V16 / V17 / V19（本机）；Openness DLL 路径规律：`C:\Program Files\Siemens\Automation\Portal V<n>\PublicAPI\V<n>\Siemens.Engineering.dll` |
+| Openness 程序集 | 只有 `Siemens.Engineering.dll` + `Siemens.Engineering.Hmi.dll` |
+| 加载方式 | **只能** `[System.Reflection.Assembly]::LoadFrom($dll)`；`Add-Type -Path` 会抛 `ReflectionTypeLoadException` |
+| 解释器 | 必须 PowerShell **5.1 x64**；pwsh 7 加载不了 |
+| 泛型服务 | 必须反射 `MakeGenericMethod`（`GetService<SoftwareContainer>` / `GetService<CaxProvider>` 同理） |
+| `CaxProvider`（AML 导出） | **V17/V19 都有**（已探类型） |
+| `InterfaceSnapshot`（DB 快照） | **V17/V19 都有** |
+| `TestSuite`（Style Guide） | **V17/V19 都没有**（0 个类型）→ 不要设计这条路 |
+| `CrossReference` | **仅 V19**（19 个类型）；V17 没有 |
+| 白名单 | V19 实测**不需要**登记即可附着；但 V20/V21 未知，别写死假设 |
+| 取工程方式 | **两种都可用**：①`-Project <xxx.ap19>` 无界面直开（实测 TIA 启动 11s + 打开 30s，不需要用户先开博途，**推荐**）；②附着已打开实例（需 TIA 已开该工程）。两种都只读、都 `Dispose` |
+
+---
+
+## 3. 目录与文件职责
+
+> 路径约定：以下目录均相对**本文件所在目录**（即工作区根）。文档放根，代码放 `src/`、`tools/`。
+
+```
+（工作区根）
+├─ AGENTS.md                  ← 本文件
+├─ pyproject.toml             # 无依赖；entry_points: tia-review = tia_review.cli:main
+├─ tools/
+│  ├─ probe_instances.ps1     # ✅ 已有：列实例 + 逐版本试附着（只读）
+│  ├─ export_group.ps1        # ✅ 已有：按块组导出
+│  └─ export_all.ps1          # 🆕 块+UDT+变量表+AML+DB快照+manifest
+├─ src/tia_review/
+│  ├─ ir.py                   # ★ 冻结契约（§4），其他人只 import
+│  ├─ errors.py               # TiaReviewError / ParseError / ProjectFatal
+│  ├─ xmlio.py                # loc()/children()/iter_local()/detect_namespaces()/check_namespaces()
+│  ├─ project.py              # 遍历导出目录 → Project
+│  ├─ cli.py                  # 子命令（§6）
+│  ├─ parse/
+│  │  ├─ blocks.py            # 块外壳 + NetworkSource 分派（★ 分派点唯一）
+│  │  ├─ interface.py         # Interface/Sections/Section/Member
+│  │  ├─ lad.py               # FlgNet → 表达式 + 引脚图
+│  │  ├─ scl.py               # StructuredText token → 源码
+│  │  ├─ stl.py               # StatementList token → STL 文本
+│  │  ├─ graph.py             # Graph → 步/转换/分支/边 + validate()
+│  │  ├─ db.py                # GlobalDB 成员树
+│  │  ├─ udt.py               # UDT 载入 + 展开
+│  │  ├─ tags.py              # 变量表
+│  │  └─ aml.py               # AML 设备/IP/IO 区间
+│  ├─ report/
+│  │  ├─ parsereport.py       # 覆盖率 + 缺口 + 未支持元件
+│  │  └─ checklist.py         # findings → MD/CSV
+│  └─ verify.py               # 金标准/基线断言
+├─ standards/
+│  ├─ checkpoint_100.json     # 100 项评审表（序号/框架/块编号/内容/分值）
+│  └─ sicar.json              # 模板常量：块号段、标准块名、管脚名、允许常量
+├─ tests/                     # pytest 可用但非强依赖；也可纯 assert 脚本
+└─ goldens/
+   └─ parse_baseline.json     # 解析基线（块数/语句数/警告集）
+```
+
+> **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/tags.py`、`parse/aml.py`、`report/checklist.py`。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
+
+**命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
+
+---
+
+## 4. IR 契约（复制即用，改它要全员评审）
+
+```python
+# src/tia_review/ir.py
+from dataclasses import dataclass, field
+from typing import Optional
+
+# ---------------- 操作数与引脚 ----------------
+@dataclass(frozen=True)
+class Operand:
+    scope: str                    # "global" | "local" | "const" | "address"
+    text: str                     # '"DB".Member' | '#Local' | '16#FF' | 'DB9999.DBX0.0'
+    datatype: Optional[str] = None
+
+@dataclass
+class Pin:
+    name: str
+    section: str                  # "Input" | "Output" | "InOut" | "Return"
+    connected: bool
+    source: Optional[str]         # 已渲染的表达式文本
+    is_constant: bool = False
+
+@dataclass
+class Call:
+    callee: str
+    callee_type: str              # "FC" | "FB" | "SFB" | "SFC"
+    instance_db: Optional[str]
+    pins: dict[str, Pin]
+    network: int
+
+# ---------------- 网络 / 块 ----------------
+@dataclass
+class Network:
+    index: int
+    title: str
+    comment: str
+    language: str                 # "LAD" | "FBD" | "SCL" | "STL"
+    statements: list[str]
+    calls: list[Call] = field(default_factory=list)
+    reads: list[Operand] = field(default_factory=list)
+    writes: list[Operand] = field(default_factory=list)
+    unsupported_parts: dict[str, int] = field(default_factory=dict)   # ★ 不静默
+    facts: dict = field(default_factory=dict)
+    # ↑ 解析期结构事实，规则只读它、不碰 XML。已用键：
+    #   "set:<目标>" -> {"edge_count": int, "terms": int, "terms_after_edge": int, "kind": "Coil|SCoil|RCoil"}
+
+@dataclass
+class Member:
+    name: str
+    datatype: str
+    path: str                     # 扁平路径 "a.b[2].c"
+    children: list["Member"] = field(default_factory=list)
+    start_value: Optional[str] = None
+    retain: bool = False
+    comment: str = ""
+
+@dataclass
+class Block:
+    name: str
+    number: int
+    block_type: str               # OB / FC / FB / DB / F_DB / ProDiag ...
+    language: str                 # LAD / F_LAD / GRAPH / SCL / STL / DB / F_DB
+    is_safety: bool
+    group_path: str               # 相对 "Program blocks" 的组路径
+    interface: dict[str, list[Member]]      # Input/Output/InOut/Static/Temp/Constant
+    networks: list[Network] = field(default_factory=list)
+    graph: Optional["Graph"] = None
+    source: Optional[str] = None            # SCL/STL 还原文本
+    warnings: list[str] = field(default_factory=list)
+
+# ---------------- GRAPH ----------------
+@dataclass
+class GAction:
+    qualifier: str                # 实测只有 "N" 与 ""
+    event: Optional[str]
+    interlock: bool
+    text: str
+
+@dataclass
+class GStep:
+    number: int
+    name: str
+    init: bool
+    max_time: Optional[str]
+    warn_time: Optional[str]
+    actions: list[GAction] = field(default_factory=list)
+    supervisions: list[str] = field(default_factory=list)   # 条件表达式
+    interlocks: list[str] = field(default_factory=list)
+    comment: str = ""
+
+@dataclass
+class GTransition:
+    number: int
+    name: str
+    is_missing: bool
+    language: str
+    condition: Optional[str]      # FlgNet 还原的布尔表达式
+
+@dataclass
+class GBranch:
+    number: int
+    type: str                     # SimBegin | SimEnd | AltBegin | AltEnd
+    cardinality: int
+
+@dataclass
+class GEdge:
+    src_kind: str                 # "step" | "transition" | "branch"
+    src_no: int
+    dst_kind: str
+    dst_no: int
+    link: str                     # "Direct" | "Jump"
+
+@dataclass
+class Graph:
+    steps: list[GStep] = field(default_factory=list)
+    transitions: list[GTransition] = field(default_factory=list)
+    branches: list[GBranch] = field(default_factory=list)
+    edges: list[GEdge] = field(default_factory=list)
+    alarms: dict = field(default_factory=dict)
+
+# ---------------- 项目 ----------------
+@dataclass
+class Project:
+    tia_version: str              # "V17" / "V19"，来自 <Engineering version="...">
+    namespaces: dict[str, str]    # {"FlgNet": "v5", "StatementList": "v5", ...}
+    plcs: list[str] = field(default_factory=list)
+    blocks: dict[str, Block] = field(default_factory=dict)
+    tags: list[dict] = field(default_factory=list)
+    udts: dict[str, list[Member]] = field(default_factory=dict)
+    devices: list[dict] = field(default_factory=list)   # 来自 AML
+    warnings: list[str] = field(default_factory=list)
+```
+
+**IR 修改流程**：改字段 → 同步 `parse/*` 与 `rules/*` → 更新本文件 → 重跑 `verify`。任何字段语义变化必须在 PR 描述里写清"为什么现有字段不够"。
+
+---
+
+## 5. 解析器规范（每类：输入 → 输出 → 边界）
+
+### 5.1 唯一的网络分派点（`parse/blocks.py`）
+
+`SW.Blocks.CompileUnit` 的 `NetworkSource` 下**有且只有一个**内容子元素：
+
+| 子元素（本地名） | 交给 | 产出 |
+|---|---|---|
+| `FlgNet` | `lad.parse()` | `Network`（LAD/FBD） |
+| `StatementList` | `stl.parse()` | `Network`（STL，含 LAD 块内嵌的 STL 网络） |
+| `StructuredText` | `scl.parse()` | `Network`（SCL） |
+| `Graph` | `graph.parse()` | 整个 `Block.graph`（**不在 networks 里**） |
+| 其他/空 | — | `Network` 空 + `unsupported_parts[名] += 1` + warning |
+
+> ⚠️ 分派只看本地名。**不要**按 `xmlns` 判断语言。
+
+### 5.2 LAD（`lad.py`）
+
+- 输入：`FlgNet/Parts/*` + `FlgNet/Wires/*`
+- 元件白名单（实测出现过的，按频次）：`Contact(15321) Coil(3528) Move(1205) O(1069) Eq(708) CONCAT(323) Ge(297) SCoil(256) RCoil(250) Not(199) Le(165) Ne(158) PBox(150) Mux(127) Gt(118) S_Move(85) TON(71) Add(71) T_COMP(71) BLKMOV(62) Lt(62) Sr(61) Jump(56) Inc(48) SCATTER(39) PCoil(27) CTU(24) Convert(23) ESTOP1(19) ...`
+- GRAPH 专用元件：`SvCoil` / `IlCoil`（监控/互锁线圈，等价 `Coil` 的布尔输出）
+- **必做性能件**：连线反向索引
+  ```python
+  self._rev: dict[tuple, tuple] = {}   # src -> dst，构造一次，查询 O(1)
+  ```
+  禁止像 `sml_core.Net.dest_of()` 那样每次全表扫描（大块 6307 条线会 O(n²)）
+- 输出：`Network.statements`（可读文本）+ `calls` + `reads/writes` + `unsupported_parts`
+- 未知元件：**必须** `unsupported_parts[name] += 1`，并在 `statements` 里留一行 `// unsupported: NAME`
+
+### 5.3 STL（`stl.py`）
+
+```xml
+<StatementList><StlStatement UId="21"><StlToken Text="A"/>
+  <Access Scope="LocalVariable" UId="22"><Symbol><Component Name="Start"/></Symbol></Access>
+</StlStatement></StatementList>
+```
+
+- `StlToken/@Text` 是**枚举名**不是助记符：`Assign`→`=`、`Rise`→`FP`、`Fall`→`FN`、`OnDelay`→`SD`、`Open_DB`→`AUF`…（映射表见 `参考文档\SimaticML-Reading-Guide（MIT-Czarnak）.md` 的 STL 章节）
+- 绝对地址：`<Access Scope="Address"><Address Area="Local" Type="Byte" BitOffset="0"/></Access>`——**只有 STL 块会出现 `Address` 元素**
+- 关键场景：**LAD 块里内嵌 84 个 STL 网络 / 3763 条语句**，这是"0 语句块"的主要来源
+
+### 5.4 SCL（`scl.py`）
+
+- `StructuredText` 是 **token 流**：`Token/@Text`、`Access`、`Blank`、`NewLine`、`Comment`、`Instruction/@Name`
+- 按文档序拼接 → 可读源码。**不等于原文，不可回导**
+- 实测 **8 个 SCL 块全部有正文**（A5 实测，150 条语句）；**无 `SOURCE_NOT_EXPORTED`** —— 原以为缺正文的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（文件根本不存在）
+
+### 5.5 GRAPH（`graph.py`）
+
+结构（实测 + 规格双确认）：
+
+```
+Graph/
+├─ PreOperations/ · PostOperations/   (PermanentOperation/FlgNet)
+├─ Sequence/
+│  ├─ Steps/Step[@Number,@Name,@Init,@MaximumStepTime,@WarningTime,@IsMissing]
+│  │        ├─ Actions/Action[@Qualifier,@Event,@Interlock] → Token/@Text
+│  │        ├─ Supervisions/Supervision/FlgNet      ← 复用 lad.parse
+│  │        └─ Interlocks/Interlock/FlgNet          ← 复用 lad.parse
+│  ├─ Transitions/Transition[@Number,@Name,@IsMissing,@ProgrammingLanguage]/FlgNet
+│  ├─ Branches/Branch[@Number,@Type,@Cardinality]   Type∈{SimBegin,SimEnd,AltBegin,AltEnd}
+│  └─ Connections/Connection/{NodeFrom,NodeTo}/{StepRef|TransitionRef|BranchRef|EndConnection} + LinkType
+└─ AlarmsSettings/
+```
+
+- 实测规模（10 个块）：`Step` 403 / `Action` 1146 / `Transition` 405 / `Connection` 863 / `BranchRef` 55
+- 实测取值：`Action/@Qualifier` 仅 `N`(736) 与空(410)；`LinkType` 仅 `Direct`(847)/`Jump`(16)；`IsMissing` 全 false
+- **必须实现 `validate(g) -> list[str]`**：
+  1. 节点数一致（steps+transitions+branches vs Ref 出现次数）
+  2. 每条边端点可解析
+  3. 从 `Init=True` 步出发 BFS 覆盖全部步（否则报孤立步）
+  4. 分支配对（`SimBegin`↔`SimEnd` 且 `Cardinality` 相同）
+  5. 禁止"步→步"直连（必须经转换）
+- 输出到 `Block.graph`，**不要**塞进 `networks`
+
+### 5.6 DB（`db.py` + `udt.py`）
+
+```xml
+<SW.Blocks.GlobalDB><AttributeList><Interface><Sections><Section Name="Static">
+  <Member Name="X" Datatype="&quot;UDT_x&quot;"><Comment>…</Comment></Member>
+  <Member Name="S" Datatype="Struct">
+    <Subelement Name="b" Datatype="Bool"><StartValue>false</StartValue></Subelement>
+  </Member>
+</Section></Sections></Interface></AttributeList>
+```
+
+- 取：`Name` / `Datatype` / `StartValue` / `Comment`(zh-CN 优先) / `Subelement` / **`@Remanence`**（保持属性，见坑 24）
+- **A2′ 实际口径（已降级）**：只做**定点读取**（按 DB 名称/编号取顶层成员与 `@Remanence`），**不做** 212 个 UDT 展开、不做全量成员台账 —— 因为程序已完整编译，变量必然存在，不存在性不是检查项
+- **边界**：多维数组只记维度**不展开实例**；单 DB 成员上限 5000，超限 warning；UDT 环检测（深度上限 8）
+- 覆盖 299 个 DB（276 全局 + 23 F_DB）
+
+### 5.7 变量表 / AML
+
+- 变量表：`TagTables` 必须**递归 `Groups`**（只取根级会漏分组表）；标签元素是 `SW.Tags.PlcTag`，名称在 `<Name>`、地址在 `<LogicalAddress>`
+- AML：由 `CaxProvider` 导出，解析目标只有三样——设备名、IP/掩码、IO 区间
+
+---
+
+## 6. CLI 契约
+
+```
+tia-review version-check --in <export_dir>
+tia-review parse         --in <export_dir> --out <model_dir>
+tia-review report        --model <model_dir> --out <report_dir>
+tia-review verify        --model <model_dir> --golden <json>
+tia-review check         --in <export_dir> --out <report_dir>   # 已落地；--only/--status/--author
+```
+
+| 退出码 | 含义 |
+|---|---|
+| 0 | 正常，无 warning |
+| 1 | 完成但有 warning / 未覆盖项 |
+| 2 | 参数错误 |
+| 3 | 解析失败（不可恢复） |
+| 4 | 存在 error 级 finding（阶段 B 起） |
+
+**输出契约**
+
+`model/project.json`
+```json
+{"tia_version":"V17","namespaces":{"FlgNet":"v4","StatementList":"v4","StructuredText":"v3"},
+ "plcs":["QrSicar_RF010-070-PLC19-CN"],"warnings":[]}
+```
+
+`model/blocks.jsonl`：一行一个 `Block`（`json.dumps(asdict(block), ensure_ascii=False)`），**顺序按 `group_path + block_type + number` 排序**，保证两跑逐字节一致。
+
+`model/parse-report.json`（★ 不静默的证据，必须包含）
+```json
+{"counts":{"blocks":505,"lad":183,"graph":10,"scl":6,"stl":7,"db":299},
+ "statements_total":10400,
+ "networks_without_statements":[{"block":"X","net":3,"reason":"unsupported:PROFINET"}],
+ "unsupported_parts":{"CONCAT":323,"Mux":127},
+ "unknown_namespaces":["FlgNet/v6"],
+ "source_not_exported":["PNDD_IL_Diag_V1_11"],
+ "parse_failures":[]}
+```
+
+---
+
+## 7. 测试与回归
+
+### 7.1 基线（防退化，必须维护）
+
+`goldens/parse_baseline.json` 记录当前基线，`verify` 逐项断言：
+
+| 指标 | 基线（V17 / RF-PLC19） |
+|---|---|
+| 导出 XML 总数 | **753（505 块 + 36 变量表 + 212 UDT）—— 已实测达成** |
+| 块语言分布 | ① 按 `index.csv` 的 Language 列（含 DB）：DB 276 / LAD 161 / F_DB 23 / F_LAD 22 / ProDiag 22 / GRAPH 10 / SCL 7 / STL 7 / ProDiagOB 1；② 按 `blocks.py` 的**代码块**（不含 DB）：**206** 个 |
+| 固有导出失败 | 24（22 ProDiag + ProDiagOB + FOB_Rtg1 50ms） |
+| 有网络但 0 语句 | **30** = 20 真空壳（OB/UserDefine/Status，永久 0）+ 10 GRAPH（GRAPH 语句在 `Block.graph`，不在 networks，故恒为 0） |
+| 语句总数 | **9 928 = LAD 6 248 + STL 3 530 + SCL 150**（按网络语言统计，A5 后实测）；未支持元件合计 1 197 |
+| DB 解析率 | **299/299 全部可读**（`GlobalDB` 130 + `InstanceDB` 169；A2′ 实测） |
+| GRAPH 校验 | **9/10 通过**；1 个真发现：`80.+RF070_Graph01` 的 `SimBegin#9` cardinality=4 vs `SimEnd#11` cardinality=3（A4 实测） |
+
+### 7.2 怎么做 fixture
+
+- 从 `导出-V17-PLC19` / `导出-V19升级已编译` 里**裁剪**小样本（1 块 3 网络即可），放 `tests/fixtures/`，单个 < 50 KB
+- 篡改型 fixture 用于验证"不静默"：删一条 `Wire`、改 `xmlns` 版本号、删 `<FlgNet>` 子元素
+- **禁止**把 50 MB 真实导出提交进仓库（`导出-*` 是 junction，不入库）
+
+### 7.3 必有的断言
+
+```python
+# 1) 未知命名空间必须报警
+assert check_namespaces({"FlgNet": "v9"})   # 返回非空 warning
+
+# 2) 未支持元件必须计数
+assert net.unsupported_parts.get("CONCAT") == 3
+
+# 3) GRAPH 校验能抓出断边
+assert "unresolved_edge" in " ".join(validate(broken_graph))
+
+# 4) 确定性
+assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
+```
+
+---
+
+## 8. 已知坑清单（都是实测踩过的，照做即可）
+
+| # | 现象 | 原因 | 做法 |
+|---|---|---|---|
+| 1 | V19 上解析出 0 条网络，无报错 | `FlgNet/v4 → v5` 命名空间升级 | **按本地名匹配**；未知版本报警 |
+| 2 | 24 个块导不出 | ProDiag 语言不支持导出 + F-OB 带 ProDiag 属性 | 接受为固有缺口；**这些块连文件都没有**，不是 0 字节 |
+| 3 | 升级到 V19 后突然多 30 个失败 | 块"不一致"（未编译） | 报错文本 `Inconsistent blocks ... cannot be exported`；**让用户先 Ctrl+B 编译全绿** |
+| 4 | `LoadFrom failed` | 用了 pwsh 7 或 32 位 | 必须 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` x64 |
+| 5 | `Add-Type -Path` 抛 `ReflectionTypeLoadException` | 已知 | 只用 `[Reflection.Assembly]::LoadFrom()` |
+| 6 | `SoftwareContainer` / `CaxProvider` 取不到 | PS 5.1 调不了泛型 | 反射 `MakeGenericMethod` |
+| 7 | 变量表导不全 | 只取根级 `TagTables` | 递归 `TagGroups.Groups` |
+| 8 | `Cannot create file` | 导出路径 > 260 字符 | 导出到短根（`C:\tx\...`），不放中文长路径 |
+| 9 | 控制台中文乱码 | 终端代码页 | 脚本统一写 UTF-8；读回 `Get-Content -Encoding UTF8` |
+| 10 | 块语言被识别成 LAD | `ProgrammingLanguage` 在块的 `AttributeList` 里，不在块元素属性上 | 从 `AttributeList/ProgrammingLanguage` 读；读不到要报警，**别默认 LAD** |
+| 11 | GRAPH 块解析出 0 语句 | 它不在 `FlgNet` 里 | `Graph` 是块级结构，走 `graph.py` |
+| 12 | 转换条件读不到 | `Transition` 里嵌套 `FlgNet` | 复用 `lad.parse()`，不要另写 |
+| 13 | GRAPH 建图错乱 | `BranchRef` 有 `In/Out` 属性、`EndConnection` 终止链 | 见 §5.5 校验五条 |
+| 14 | 以为 `Action/@Qualifier` 有 S/R/D/L | 实测只有 `N` 与空 | 按实测实现，规格表兜未知 |
+| 15 | 大块解析极慢 | `dest_of()` 每次全表扫描 | 建反向索引 |
+| 16 | 想用 Test Suite 替代自研 | V17/V19 程序集里 0 个 `TestSuite` 类型 | 此路不通 |
+| 17 | 想用交叉引用（谁读写变量） | V17 没有 `CrossReference`，V19 才有 | V17 只能自己从 XML 反推 |
+| 18 | 直接改参考1 的规则 | 无源码，且 97% 噪声 | 参考1 只当"检查项清单"和"粗筛器" |
+| 19 | PS 脚本莫名语法错误（中文被拆成引号） | 文件存为无 BOM 的 UTF-8，PS 5.1 按 ANSI 读 | **所有 .ps1 必须存 UTF-8 with BOM**（实测踩过） |
+| 20 | AML 导出后 TIA 直接消失 | CaxProvider.Export(project,…) 项目级会遍历全部设备，遇 HMI 失败，**实测把 TIA 实例拖崩**（aml-log 停在某设备枚举中途） | **AML 默认关闭**；只在 -WithAml 时按**设备级**导、跳过 HMI/驱动/SCALANCE；且**永远放在块导出之后** |
+| 21 | 导出目录里 Graph 命名空间缺席 | 该导出里一个 GRAPH 块都没成功（未编译/导出失败） | version-check 的命名空间指纹可当"是否导全"的体检：缺 Graph 就是 GRAPH 块没导出来 |
+| 22 | 磁盘直开工程仍报 30 个 Inconsistent（即使 UI 里编译全绿） | **编译一致性不随自动保存落盘**：UI 里编译过但没 Ctrl+S，磁盘仍是旧的；打开时重新判定为不一致 | ①推荐：UI 编译后 **Ctrl+S 保存**，再无界面导出（得 753）；②备选：-Compile 在自建无界面实例里内存编译、**绝不 Save**、编完即导（需明确授权，属例外） |
+| 23 | -Compile 报“permission to modify the safety program is missing” | 整体编译要求 F-CPU/项目级安全修改权限；**组级编译也不行**：含 F 块的组整体报同一错，且 GRAPH 块即使所在组编译 Success 仍保持“不一致” | 唯一可行：**UI 里编译 + Ctrl+S 保存**（一次），之后磁盘直开即可 753；否则 GRAPH/安全块永久缺失 |
+| 24 | 全工程扫不到任何 Retain，误判“没做断电保持” | 保持属性是 `Member/@Remanence`（值 `Retain` / `SetInIDB` / 缺失），**不是** `AttributeList/BooleanAttribute[@Name="Retain"]`（全工程 0 处命中） | 读 `@Remanence`；`SetInIDB` 需单独口径（保持由 IDB 决定） |
+| 25 | 扫不到 Graph 背景 DB | 实例 DB 的根标签是 `SW.Blocks.InstanceDB`（169 个），不是 `GlobalDB` | DB 识别要同时认 `GlobalDB` 与 `InstanceDB` |
+| 26 | 规则“全部通过”其实是**匹配到 0 个对象** | Graph 背景 DB 的 `InstanceOfType` 实测**一律是 `FB`**，按“含 Graph”筛 = 0 个；曾据此误报 R02 “10/10 通过” | Graph 背景 DB **只能按名字含 `_Graph`** 判定；**任何规则必须输出“匹配到 N 个对象”的 info**，否则无法区分“通过”与“空转” |
+| 27 | 规则报出“某输出恒为 TRUE”，实际程序里没有这行 | `render(None)` 曾兜底返回 `"TRUE"`，把“条件未解析”伪装成“恒为真” | **兜底绝不编造默认值**：返回 `?` 并计入 `unsupported_parts["(unresolved_condition)"]`；规则遇 `?` 判“无法判定”，不许当违规 |
+| 28 | Coil 输入解析不出，大面积“未解析” | `<Wire>` 是**链式**的：一只 Wire 可有多个连接点（`POWER → 29.in → 31.in → 35.in`），只取前两个会丢掉后半段 | 按链处理：`for a, b in zip(cps, cps[1:])` 全部相邻连接点都记边；修复后未解析由 466 → 16 |
+| 29 | 生成的规则/测试一跑就 `TypeError: unhashable type: 'dict'` | 用 `.replace()` 做模板却按 `.format()` 的习惯把花括号写成 `{{ }}`，生成出“字典的集合” | **`.replace` 模板原文不转义 `{}`；只有 `.format` 才需要 `{{ }}`**。同一坑连踩两次，已记 |
+
+---
+
+## 9. 代码风格
+
+- Python：类型标注必写；函数 < 50 行；`re` 只用于方言化文本，不用于解析 XML
+- 错误处理：能恢复的 → `warnings.append(...)`；不能恢复的 → 抛 `ParseError(block, reason)` 并由 `project.py` 汇总到 `parse_failures`
+- 日志：不引 logging 框架，`--verbose` 打 stderr 即可
+- 提交信息：`feat(db): 成员树与 UDT 展开` / `fix(graph): BranchRef In/Out 解析`
+- **禁止**：`except: pass`；魔法数字（块号/阈值放 `standards/*.json`）；在解析层写业务判断
+
+---
+
+## 10. 任务清单（按顺序，每条带 DoD）
+
+| # | 任务 | 文件 | DoD |
+|---|---|---|---|
+| A1 | 导出链路 + 版本自检 | `tools/export_all.ps1`、`probe_open.ps1`、`xmlio.py`、`cli.py version-check` | ✅ **完成**：无界面直开 + 导出 **753 成功 / 24 固有失败**；version-check 六命名空间全已知；`-Compile` 已实现但对含 F 的工程无效（坑 23），正确路径＝UI 编译并保存（坑 22） |
+| A2 | ~~DB 成员树 + UDT 展开~~ → **A2′** | `parse/dbview.py`（**不是** `db.py`/`udt.py`） | ✅ 降级完成：299 个 DB 全部可读（`GlobalDB`+`InstanceDB`），顶层成员 + `@Remanence` + `AssignedProDiagFB`；**不做** UDT 展开与全量台账（理由见 §5.6） |
+| A3 | STL + 网络分派 | `parse/stl.py`、`parse/blocks.py` | ✅ STL 91 网络 → 4 418 语句（8 个纯 STL 块由 0 变正）；✅ 分派对 LAD/SCL/GRAPH 明确标注"解析器未实现"，不静默；✅ `lad.py` 已在 **A3.5** 补齐（见下） |
+| A4 | GRAPH | `parse/graph.py`、`lad.py`(TrCoil) | ✅ 10 块结构全解析（步 403/转换 405/分支 26/边 863）；✅ **转换条件 405/405 全部提取**（靠 TrCoil + lad）；✅ 五条校验 9/10 通过，1 个真发现已记录；✅ 小图可打印 |
+| A5 | SCL | `parse/scl.py`、`blocks.py` | ✅ **8/8 个 SCL 块全部出源码**（150 条语句）；✅ 无 `SOURCE_NOT_EXPORTED` —— 原先预期的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（ProDiag，**文件根本不存在**），不是解析缺陷 |
+| A6 | CLI + 报告 + 回归 | `cli.py`、`project.py`、`report/parsereport.py`、`verify.py`、`goldens/parse_baseline.json` | ✅ `parse/report/verify` 三命令打通；✅ 产物 `model/{project.json,blocks.jsonl,parse-report.json}` + `rpt/coverage.md`；✅ **两跑逐字节一致**（hash 相同）；✅ `verify` 基线一致 exit 0 |
+| A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
+| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **3** 条 enabled：R01/R02/R03） |
+
+**每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
+具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。
+
+---
+
+## 11. 禁止事项（会被打回）
+
+1. 引入 pip 依赖
+2. 写入/编译/保存工程
+3. 按命名空间 URI 匹配
+4. 静默吞掉解析失败
+5. 把业务判断写进 `parse/`
+6. 把 IR 换成 `dict`/裸 XML 传递
+7. 复刻参考1 的 105 条规则
+8. 提交 >50 MB 的导出物
+9. 用 GUI/MCP/Web 形态交付
+
+---
+
+## 12. 多人协同：规则插件化（硬要求）
+
+> 业务目标：**规则可以由不同同事并行开发、互不冲突、可独立评审与启停**，以便最快把规则库铺开。
+> 这条要求**改变了规则层的架构**：规则不是"写在一个大文件里的 105 个函数"，而是"一条规则一个可独立交付的插件"。
+
+### 12.1 一条规则 = 三个文件（铁律）
+
+```
+src/tia_review/rules/impl/N07_block_name_prefix.py    # 规则实现（唯一入口）
+tests/test_rule_N07.py                                # 该规则的断言（≥2 条：正例+反例）
+tests/fixtures/N07/                                   # 样本（正例不报 / 反例必报）
+```
+
+**禁止**：多条规则写进同一文件；维护中心注册表；在公共文件里 `import` 具体规则。
+
+### 12.2 自动发现，零注册表
+
+```python
+# rules/registry.py —— 唯一加载器，永不因"新增规则"而修改
+def discover(package: str = "tia_review.rules.impl") -> list[Rule]:
+    out = []
+    for info in pkgutil.iter_modules(importlib.import_module(package).__path__):
+        mod = importlib.import_module(f"{package}.{info.name}")
+        for obj in vars(mod).values():
+            if isinstance(obj, type) and issubclass(obj, Rule) and obj is not Rule:
+                out.append(obj())
+    return out
+```
+
+→ 新人只**新增文件**，不改任何既有文件 → **git 零冲突**，这是能多人并行的前提。
+
+### 12.3 规则必须自带元数据
+
+```python
+class Rule:
+    id: str                    # "N07"，与文件名强一致
+    title: str                 # 一句话说明
+    level: str                 # "error" | "warn" | "info"
+    checkpoints: list[int]     # 对应评审表项号，如 [18]
+    basis: str                 # 依据（标准条款/教材页）
+    author: str                # 作者（谁改谁负责）
+    status: str = "draft"      # draft | review | enabled  ← 只有 enabled 计入清单与评分
+    requires: tuple[str, ...] = ()   # 依赖的 IR 能力，如 ("graph",) 或 ("db",)
+    def check(self, ctx: RuleContext) -> list[Finding]: ...
+    def selftest(self) -> list[tuple[str, bool]]: ...   # 可选：正/反例自检
+```
+
+- `requires` 命中缺失能力时**跳过并记 warning**（"该规则需要 GRAPH 解析，本次未启用"），不静默、不算通过
+- `status` 语义：`draft` 只在 `--status draft` 时跑；`review` 进评审但不算分；`enabled` 才进复核清单与评分
+
+### 12.4 脚手架生成器（降低上手门槛）
+
+```
+python -m tia_review newrule N07 --title "块名前缀必须为 序号." --checkpoint 18 --level warn --author 张三
+```
+一次生成 §13.1 的三个文件，含可运行的空白 `check()` 与两条断言骨架。**新人 5 分钟能交一条。**
+
+### 12.5 独立运行与独立验收
+
+| 命令 | 用途 |
+|---|---|
+| `tia-review check --only N07` | 只跑一条规则（开发时用） |
+| `tia-review check --status draft` | 跑草稿规则，不计分 |
+| `tia-review check --author 张三` | 只看某人的规则 |
+| `tia-review rules --md` | 扫描生成 `rules.md`（**不手写**，避免多人改同一份清单） |
+
+**准入条件（缺一不可）**：≥2 条断言（正例不报 + 反例必报）、元数据齐全、`requires` 声明正确、无硬编码常量。
+
+### 12.6 常量外置（多人协作的另一个冲突源）
+
+块号、块名、管脚名、阈值、允许常量一律进 `standards/*.json`，规则代码**禁止硬编码**。
+标准改版时只改 JSON；多人同时新增常量时按 `standards/<类别>.json` 分文件，减少冲突。
+
+### 12.7 PR 门禁
+
+- **新增规则 PR 只允许新增文件**（`git diff --name-status` 里不得出现对既有规则文件的修改；`rules/registry.py`、`cli.py` 不得改动）
+- 规则文件名 `ID_关键词.py`，ID 与 `Rule.id` 一致；ID 全局唯一，分配表见 `standards/rule_ids.json`
+- 改别人的规则必须在该 PR 里写明原因并 @ 原作者
+
+---
+
+## 13. 术语表
+
+| 术语 | 含义 |
+|---|---|
+| 参考1 | 用户提供的 `PLC程序检查插件.exe` v1.13.0（105 条规则，闭源） |
+| 评审表 | `参考1\离线评审标准.xlsx`，100 项 / 100 分 |
+| 边界表 | `分析-评审表自动化覆盖边界.md`，逐项标注可自动/只能人工 |
+| 固有缺口 | ProDiag 24 个块导不出（语言限制），非本工具缺陷 |
+| 不静默 | 任何解析缺失必须产出一条 warning 或一个计数 |
+| IR | `ir.py` 里的对象模型，跨层唯一接口 |
+| 0 语句块 | 有网络但 `statements` 为空——当前 **30** 个 = 20 真空壳（永久 0）+ 10 GRAPH（语句在 `Block.graph`，不进 `networks`）；**已到底，不再追求清零** |
+
+

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "standard": "Q/ME/BD—GZ013 焊装线体PLC重点程序逻辑规范 V1.3",
+  "id": "R04",
+  "title": "安全设备必须调用标准系统块",
+  "checkpoints": [61],
+  "basis": "4.1.1 急停统一调用 ESTOP1；4.2.1 光栅统一调用 MUT_P；4.3.1 扫描仪 / 4.4.1 安全门统一调用 SFDOOR",
+  "note": "系统块在 LAD 里以 Part Name=<块名> 出现，统计到网络级 unsupported_parts 中（非白名单元件）",
+  "blocks": [
+    { "name": "ESTOP1", "device": "急停按钮", "clause": "4.1.1", "aliases": [] },
+    { "name": "MUT_P", "device": "光栅", "clause": "4.2.1", "aliases": ["MUT_P"] },
+    { "name": "SFDOOR", "device": "扫描仪 / 安全门", "clause": "4.3.1 / 4.4.1", "aliases": [] }
+  ]
+}

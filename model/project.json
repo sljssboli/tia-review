@@ -1,0 +1,13 @@
+{
+  "tia_version": "V19",
+  "namespaces": {
+    "BlockTypeSupervisions": "v3",
+    "FlgNet": "v5",
+    "Graph": "v5",
+    "Interface": "v5",
+    "StatementList": "v5",
+    "StructuredText": "v4"
+  },
+  "blocks": 206,
+  "warnings": []
+}

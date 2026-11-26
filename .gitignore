@@ -1,0 +1,8 @@
+﻿# 生成物（可随时重建）
+/model/*
+!/model/project.json
+!/model/parse-report.json
+__pycache__/
+*.pyc
+/导出-*/
+.gh_token

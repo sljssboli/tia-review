@@ -1,0 +1,1594 @@
+{
+  "tia_version": "V19",
+  "namespaces": {
+    "BlockTypeSupervisions": "v3",
+    "FlgNet": "v5",
+    "Graph": "v5",
+    "Interface": "v5",
+    "StatementList": "v5",
+    "StructuredText": "v4"
+  },
+  "counts": {
+    "F_LAD": 22,
+    "GRAPH": 10,
+    "LAD": 161,
+    "SCL": 6,
+    "STL": 7
+  },
+  "blocks_total": 206,
+  "statements_total": 9928,
+  "statements_by_lang": {
+    "EMPTY": 0,
+    "GRAPH": 0,
+    "LAD": 6248,
+    "SCL": 150,
+    "STL": 3530
+  },
+  "networks_total": 3237,
+  "networks_by_lang": {
+    "EMPTY": 230,
+    "GRAPH": 10,
+    "LAD": 2898,
+    "SCL": 8,
+    "STL": 91
+  },
+  "networks_without_statements": [
+    {
+      "block": "01.+Production",
+      "net": 4,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 5,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 6,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 7,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 8,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 9,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 10,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 11,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 12,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 13,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 14,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 15,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 16,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 17,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 18,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 19,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 20,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 21,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 22,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 23,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 24,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 25,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 26,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 27,
+      "reason": "CTU"
+    },
+    {
+      "block": "01.+Production",
+      "net": 30,
+      "reason": "Add"
+    },
+    {
+      "block": "01.+Production",
+      "net": 31,
+      "reason": "Sub"
+    },
+    {
+      "block": "01.+Production",
+      "net": 32,
+      "reason": "Sub"
+    },
+    {
+      "block": "01.+Production",
+      "net": 33,
+      "reason": "Add"
+    },
+    {
+      "block": "01.+Production",
+      "net": 34,
+      "reason": "Add"
+    },
+    {
+      "block": "01.+Production",
+      "net": 35,
+      "reason": "Add"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 2,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 4,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 6,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 8,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 10,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 12,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 14,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 16,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 18,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 20,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 23,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 25,
+      "reason": "S_Move"
+    },
+    {
+      "block": "04.LineCarTypeTrans",
+      "net": 27,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+LineMESPlan",
+      "net": 1,
+      "reason": "RD_SYS_T,SdCoil,WR_SYS_T"
+    },
+    {
+      "block": "11.+RF010_FL_VU01",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF010_FL_VU01",
+      "net": 51,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF010_VU01",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF010_VU01",
+      "net": 28,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF020_VU01",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF020_VU01",
+      "net": 14,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF040_VU01",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF040_VU01",
+      "net": 10,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF060_VU01",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF060_VU01",
+      "net": 28,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF070_FL_VU01",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF070_FL_VU01",
+      "net": 15,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF070_VU01_T1E",
+      "net": 5,
+      "reason": "S_Move"
+    },
+    {
+      "block": "11.+RF070_VU01_T1E",
+      "net": 15,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF010_FL_VU02",
+      "net": 4,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF010_FL_VU02",
+      "net": 22,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF020_A1_VU02_T1E_A面",
+      "net": 4,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF020_A1_VU02_T1E_A面",
+      "net": 49,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF070_FL_VU02",
+      "net": 3,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF070_FL_VU02",
+      "net": 41,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF070_VU02_T1TP",
+      "net": 5,
+      "reason": "S_Move"
+    },
+    {
+      "block": "12.+RF070_VU02_T1TP",
+      "net": 13,
+      "reason": "S_Move"
+    },
+    {
+      "block": "13.+RF020_A2_VU03_T1E_B面",
+      "net": 4,
+      "reason": "S_Move"
+    },
+    {
+      "block": "13.+RF020_A2_VU03_T1E_B面",
+      "net": 49,
+      "reason": "S_Move"
+    },
+    {
+      "block": "14.+RF020_B1_VU04_T1TP_B面",
+      "net": 4,
+      "reason": "S_Move"
+    },
+    {
+      "block": "14.+RF020_B1_VU04_T1TP_B面",
+      "net": 46,
+      "reason": "S_Move"
+    },
+    {
+      "block": "15.+RF020_B2_VU05_T1TP_A面",
+      "net": 4,
+      "reason": "S_Move"
+    },
+    {
+      "block": "15.+RF020_B2_VU05_T1TP_A面",
+      "net": 46,
+      "reason": "S_Move"
+    },
+    {
+      "block": "21.+LineMESAlarm",
+      "net": 7,
+      "reason": "FILL"
+    },
+    {
+      "block": "21.+LineMESAlarm",
+      "net": 26,
+      "reason": "STL"
+    },
+    {
+      "block": "30.+RF010_FL_MKG牵引电机",
+      "net": 17,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF010_FL_MKG牵引电机",
+      "net": 23,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF010_MKG牵引电机",
+      "net": 13,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF010_MKG牵引电机",
+      "net": 19,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF020_MZT",
+      "net": 17,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF020_MZT",
+      "net": 23,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF070_FL_MKG牵引电机",
+      "net": 19,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "30.+RF070_FL_MKG牵引电机",
+      "net": 25,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "31.+RF010_FL_MKA库A电机",
+      "net": 18,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "31.+RF010_FL_MKA库A电机",
+      "net": 24,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "31.+RF070_FL_A库电机",
+      "net": 13,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "31.+RF070_FL_A库电机",
+      "net": 19,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "32.+RF010_FL_MKB库B电机",
+      "net": 18,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "32.+RF010_FL_MKB库B电机",
+      "net": 24,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "32.+RF070_FL_B库电机",
+      "net": 13,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "32.+RF070_FL_B库电机",
+      "net": 19,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "51.LineCommunication",
+      "net": 2,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "51.LineCommunication",
+      "net": 7,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "80.+RF010_FL_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF030_R1_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF040_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF050_R1_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF060_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF060_R1_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF070_FL_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "80.+RF070_Graph01",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "81.+RF020_Graph02_A面",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "82.+RF020_Graph03_B面",
+      "net": 1,
+      "reason": "(graph-parser-not-implemented)"
+    },
+    {
+      "block": "COMPLETE RESTART",
+      "net": 1,
+      "reason": "STL"
+    },
+    {
+      "block": "I/O_FLT1",
+      "net": 1,
+      "reason": "STL"
+    },
+    {
+      "block": "I/O_FLT2",
+      "net": 1,
+      "reason": "STL"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 2,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 3,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 4,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 5,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 6,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 7,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 8,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 9,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 10,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 11,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 12,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 13,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 14,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 15,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 16,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 17,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 18,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 19,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 20,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 21,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 22,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 23,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 24,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_CollisionToCollision",
+      "net": 25,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_EnergyControl",
+      "net": 1,
+      "reason": "MB_CLIENT"
+    },
+    {
+      "block": "LQrcar_LEDDisplay",
+      "net": 1,
+      "reason": "Add,Sub"
+    },
+    {
+      "block": "LQrcar_LEDDisplay",
+      "net": 3,
+      "reason": "Add"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 12,
+      "reason": "Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 14,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 16,
+      "reason": "SCATTER"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 19,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 20,
+      "reason": "Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 23,
+      "reason": "GATHER,Inv,Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 26,
+      "reason": "GATHER,Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 27,
+      "reason": "Jump"
+    },
+    {
+      "block": "LQrcar_PanelHmiExt",
+      "net": 38,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LQrcar_Plan_Innov",
+      "net": 9,
+      "reason": "FILL"
+    },
+    {
+      "block": "LQrcar_Plan_Innov",
+      "net": 12,
+      "reason": "FILL"
+    },
+    {
+      "block": "LQrcar_ProdutionCount",
+      "net": 1,
+      "reason": "Add"
+    },
+    {
+      "block": "LQrcar_RobotCtl_YASKAWA",
+      "net": 2,
+      "reason": "S_Move"
+    },
+    {
+      "block": "LQrcar_RobotCtl_YASKAWA",
+      "net": 36,
+      "reason": "Add"
+    },
+    {
+      "block": "LQrcar_RobotDisplay_YASKAWA",
+      "net": 10,
+      "reason": "Div"
+    },
+    {
+      "block": "LQrcar_Sew_Position8_Control",
+      "net": 5,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_Sew_Position8_Control",
+      "net": 50,
+      "reason": "BLKMOV"
+    },
+    {
+      "block": "LQrcar_TecUnits_Site_Switch",
+      "net": 4,
+      "reason": "UPDAT_PI,UPDAT_PO"
+    },
+    {
+      "block": "LSicar_ControlOnOff_PrD",
+      "net": 4,
+      "reason": "NCoil,PCoil"
+    },
+    {
+      "block": "LSicar_GlobalInfo",
+      "net": 4,
+      "reason": "RT_INFO"
+    },
+    {
+      "block": "LSicar_GlobalInfo",
+      "net": 7,
+      "reason": "RD_LOC_T,TIME_TCK,T_CONV"
+    },
+    {
+      "block": "LSicar_InterfaceSignalsBool",
+      "net": 2,
+      "reason": "GetSymbolName"
+    },
+    {
+      "block": "LSicar_MemCardDiag_PrD",
+      "net": 8,
+      "reason": "GATHER"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 7,
+      "reason": "Convert,Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 9,
+      "reason": "Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 10,
+      "reason": "Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 11,
+      "reason": "Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 14,
+      "reason": "SCATTER"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 16,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 22,
+      "reason": "Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 23,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 26,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 35,
+      "reason": "Jump"
+    },
+    {
+      "block": "LSicar_Opmode",
+      "net": 38,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_PartPresent2S_PrD",
+      "net": 7,
+      "reason": "Inc"
+    },
+    {
+      "block": "LSicar_PartPresent2S_PrD",
+      "net": 9,
+      "reason": "S_Move"
+    },
+    {
+      "block": "LSicar_PartPresent2S_PrD",
+      "net": 13,
+      "reason": "S_Move"
+    },
+    {
+      "block": "LSicar_PlcDiag",
+      "net": 7,
+      "reason": "Calc,Convert"
+    },
+    {
+      "block": "LSicar_PlcDiag",
+      "net": 9,
+      "reason": "Add,Convert"
+    },
+    {
+      "block": "LSicar_PlcDiag",
+      "net": 10,
+      "reason": "Add,Convert"
+    },
+    {
+      "block": "LSicar_ProcessMonitor",
+      "net": 3,
+      "reason": "CONCAT,S_Move"
+    },
+    {
+      "block": "LSicar_ProdDataCounter",
+      "net": 4,
+      "reason": "Jump,PCoil"
+    },
+    {
+      "block": "LSicar_ProdDataCounter",
+      "net": 6,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_ProdDataCounter",
+      "net": 9,
+      "reason": "Mux"
+    },
+    {
+      "block": "LSicar_ProdDataCycleTimer",
+      "net": 6,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_ProdDataCycleTimer",
+      "net": 9,
+      "reason": "Mux"
+    },
+    {
+      "block": "LSicar_ProdDataLimitValues",
+      "net": 4,
+      "reason": "PCoil"
+    },
+    {
+      "block": "LSicar_ProdDataLimitValues",
+      "net": 6,
+      "reason": "Dec"
+    },
+    {
+      "block": "LSicar_ProdDataLimitValues",
+      "net": 9,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_ProdDataLimitValues",
+      "net": 14,
+      "reason": "Mux"
+    },
+    {
+      "block": "LSicar_ProdDataShiftCounter",
+      "net": 3,
+      "reason": "Inc,Jump,PCoil"
+    },
+    {
+      "block": "LSicar_ProdDataShiftCounter",
+      "net": 7,
+      "reason": "Mux"
+    },
+    {
+      "block": "LSicar_ProdDataShiftCounterOee",
+      "net": 4,
+      "reason": "Inc,PCoil"
+    },
+    {
+      "block": "LSicar_ProdDataShiftCounterOee",
+      "net": 6,
+      "reason": "Inc,Jump"
+    },
+    {
+      "block": "LSicar_ProdDataShiftCounterOee",
+      "net": 10,
+      "reason": "Mux"
+    },
+    {
+      "block": "LSicar_ProfinetDevDiag_PrD",
+      "net": 7,
+      "reason": "SCATTER"
+    },
+    {
+      "block": "LSicar_PulseTypeType",
+      "net": 2,
+      "reason": "Inv,SCATTER"
+    },
+    {
+      "block": "LSicar_PulseWordWord",
+      "net": 2,
+      "reason": "Inv"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 3,
+      "reason": "T_ADD,T_COMP,T_CONV,T_DIFF"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 7,
+      "reason": "T_SUB"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 8,
+      "reason": "T_ADD,T_DIFF"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 9,
+      "reason": "Jump,T_COMP,T_SUB"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 10,
+      "reason": "Jump,T_COMP,T_SUB"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 11,
+      "reason": "Jump,T_COMP,T_SUB"
+    },
+    {
+      "block": "LSicar_ShiftProductionTimes",
+      "net": 12,
+      "reason": "T_COMP,T_SUB"
+    },
+    {
+      "block": "LSicar_Shiftmodel",
+      "net": 3,
+      "reason": "JumpNot"
+    },
+    {
+      "block": "LSicar_Shiftmodel",
+      "net": 5,
+      "reason": "JumpNot"
+    },
+    {
+      "block": "LSicar_Shiftmodel",
+      "net": 11,
+      "reason": "T_COMP"
+    },
+    {
+      "block": "LSicar_Shiftmodel",
+      "net": 18,
+      "reason": "T_COMP"
+    },
+    {
+      "block": "LSicar_Shiftmodel",
+      "net": 25,
+      "reason": "T_COMP"
+    },
+    {
+      "block": "LSicar_Valve8Pos_PrD",
+      "net": 18,
+      "reason": "S_CONV,S_Move"
+    },
+    {
+      "block": "LSicar_Valve8Pos_PrD",
+      "net": 20,
+      "reason": "Inc"
+    },
+    {
+      "block": "LSicar_Valve8Pos_PrD",
+      "net": 22,
+      "reason": "GATHER"
+    },
+    {
+      "block": "LSicar_Valve8Pos_PrD",
+      "net": 24,
+      "reason": "S_Move"
+    },
+    {
+      "block": "LSicar_Valve8Pos_PrD",
+      "net": 26,
+      "reason": "GATHER"
+    },
+    {
+      "block": "MOD_ERR",
+      "net": 1,
+      "reason": "STL"
+    },
+    {
+      "block": "RACK_FLT",
+      "net": 1,
+      "reason": "STL"
+    },
+    {
+      "block": "SafetyMain_Rtg1",
+      "net": 1,
+      "reason": "RCVDP"
+    },
+    {
+      "block": "SafetyMain_Rtg1",
+      "net": 14,
+      "reason": "ACK_GL"
+    },
+    {
+      "block": "SafetyMain_Rtg1",
+      "net": 22,
+      "reason": "SENDDP"
+    },
+    {
+      "block": "SafetyZone01_In",
+      "net": 3,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone01_In",
+      "net": 4,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone01_In",
+      "net": 9,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone02_In",
+      "net": 3,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone02_In",
+      "net": 4,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone02_In",
+      "net": 5,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone02_In",
+      "net": 10,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone02_In",
+      "net": 11,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone02_In",
+      "net": 12,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 2,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 3,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 4,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 5,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 6,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 7,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone03_In",
+      "net": 12,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone04_In",
+      "net": 3,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone04_In",
+      "net": 4,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone04_In",
+      "net": 8,
+      "reason": "MUT_P"
+    },
+    {
+      "block": "SafetyZone04_In",
+      "net": 9,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone04_In",
+      "net": 10,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone05_In",
+      "net": 3,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone05_In",
+      "net": 4,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone05_In",
+      "net": 5,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone05_In",
+      "net": 6,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone05_In",
+      "net": 7,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone05_In",
+      "net": 12,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "SafetyZone06_In",
+      "net": 3,
+      "reason": "ESTOP1"
+    },
+    {
+      "block": "SafetyZone06_In",
+      "net": 8,
+      "reason": "SFDOOR"
+    },
+    {
+      "block": "UserOperation",
+      "net": 2,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 3,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 4,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 5,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 6,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 7,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 8,
+      "reason": "Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 9,
+      "reason": "Jump,Mux"
+    },
+    {
+      "block": "UserOperation",
+      "net": 18,
+      "reason": "LAD"
+    }
+  ],
+  "zero_statement_blocks": [
+    {
+      "block": "02.+RF010_Status",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "80.+RF010_FL_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF030_R1_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF040_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF050_R1_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF060_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF060_R1_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF070_FL_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "80.+RF070_Graph01",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "81.+RF020_Graph02_A面",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "82.+RF020_Graph03_B面",
+      "nets": 1,
+      "kinds": [
+        "GRAPH"
+      ]
+    },
+    {
+      "block": "90.+RF010_FL_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF010_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF020_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF030_R1_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF040_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF050_R1_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF060_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF070_FL_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "90.+RF070_UserDefine",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "COMPLETE RESTART",
+      "nets": 1,
+      "kinds": [
+        "STL"
+      ]
+    },
+    {
+      "block": "CYCL_FLT",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "CYC_INT2",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "CyclicInterupt100MS_OB",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "I/O_FLT1",
+      "nets": 1,
+      "kinds": [
+        "STL"
+      ]
+    },
+    {
+      "block": "I/O_FLT2",
+      "nets": 1,
+      "kinds": [
+        "STL"
+      ]
+    },
+    {
+      "block": "MOD_ERR",
+      "nets": 1,
+      "kinds": [
+        "STL"
+      ]
+    },
+    {
+      "block": "PNDD_IL_Diag_V1_11",
+      "nets": 0,
+      "kinds": []
+    },
+    {
+      "block": "PROG_ERR",
+      "nets": 1,
+      "kinds": [
+        "EMPTY"
+      ]
+    },
+    {
+      "block": "RACK_FLT",
+      "nets": 1,
+      "kinds": [
+        "STL"
+      ]
+    }
+  ],
+  "unsupported_parts": {
+    "CONCAT": 323,
+    "Mux": 127,
+    "S_Move": 85,
+    "Add": 71,
+    "T_COMP": 71,
+    "BLKMOV": 62,
+    "Jump": 56,
+    "Inc": 48,
+    "SCATTER": 39,
+    "PCoil": 27,
+    "CTU": 24,
+    "Convert": 23,
+    "ESTOP1": 19,
+    "GATHER": 18,
+    "GetSymbolName": 16,
+    "T_CONV": 13,
+    "NBox": 11,
+    "T_SUB": 11,
+    "(graph-parser-not-implemented)": 10,
+    "FILL": 10,
+    "NCoil": 9,
+    "SFDOOR": 9,
+    "T_DIFF": 8,
+    "MUT_P": 6,
+    "S_COMP": 6,
+    "Sub": 6,
+    "DeviceStates": 5,
+    "Div": 5,
+    "FillBlockI": 5,
+    "Get_IM_Data": 5,
+    "GetSMCinfo": 4,
+    "Inv": 4,
+    "RT_INFO": 4,
+    "Calc": 3,
+    "GEO2LOG": 3,
+    "GetChecksum": 3,
+    "HTA": 3,
+    "JumpNot": 3,
+    "T_ADD": 3,
+    "D_ACT_DP": 2,
+    "Dec": 2,
+    "GET_DIAG": 2,
+    "MID": 2,
+    "ModuleStates": 2,
+    "Mul": 2,
+    "S_CONV": 2,
+    "Text": 2,
+    "VAL_STRG": 2,
+    "WR_SYS_T": 2,
+    "ACK_GL": 1,
+    "Get_Name": 1,
+    "LEFT": 1,
+    "LEN": 1,
+    "LOG2GEO": 1,
+    "MB_CLIENT": 1,
+    "RCVDP": 1,
+    "RDREC": 1,
+    "RD_LOC_T": 1,
+    "RD_SYS_T": 1,
+    "SENDDP": 1,
+    "Sd": 1,
+    "SdCoil": 1,
+    "Sf": 1,
+    "Swap": 1,
+    "TIME_TCK": 1,
+    "TP": 1,
+    "UPDAT_PI": 1,
+    "UPDAT_PO": 1
+  },
+  "graph": {
+    "blocks": 10,
+    "steps": 403,
+    "transitions": 405,
+    "transitions_with_condition": 405,
+    "branches": 30,
+    "edges": 863,
+    "blocks_failed_validation": [
+      {
+        "block": "80.+RF070_Graph01",
+        "issues": [
+          "W-GRAPH:W012:SimBegin#9 card 4 vs SimEnd#11 card 3"
+        ]
+      }
+    ]
+  },
+  "dbs": {
+    "total": 299,
+    "with_retain": 49,
+    "by_tag": {
+      "SW.Blocks.GlobalDB": 130,
+      "SW.Blocks.InstanceDB": 169
+    }
+  },
+  "xml_files": 753,
+  "unknown_namespaces": [],
+  "parse_failures": []
+}

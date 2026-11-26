@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "standard": "Q/ME/BD—GZ013 V1.3 6.1.2",
+  "id": "R10",
+  "title": "完工信号必须使用置位/复位指令，且不得与普通线圈混用",
+  "checkpoints": [
+    65
+  ],
+  "basis": "6.1.2：Job_Finish 信号使用置复位指令；同一信号若既用普通线圈又用 S/R 指令，逻辑会互相覆盖",
+  "note": "实测完工类置位指令分布：Coil 17 / RCoil 3 / SCoil 3。标准只对 Job_Finish 明确要求 S/R，故默认只对“混用”判错（混用必然逻辑冲突）",
+  "target_regex": "(?i)(job_?finish|work_?finish|cycle_?finish)",
+  "set_kinds": [
+    "SCoil",
+    "RCoil"
+  ],
+  "coil_kinds": [
+    "Coil"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "standard": "Q/ME/BD—GZ013 V1.3 第 4 章 安全设备逻辑要求",
+  "id": "R08",
+  "title": "安全程序结构检查：分区三件套齐全 + 系统块只在安全程序内调用",
+  "checkpoints": [
+    61
+  ],
+  "basis": "第 4 章：急停/光栅/扫描仪/安全门必须由安全程序统一采集（ESTOP1/MUT_P/SFDOOR），按安全区汇总",
+  "note": "实测结构：SafetyZone01..06 各有 _In/_Out/_Call；系统块调用全部位于 SafetyZoneNN_In",
+  "zone_regex": "SafetyZone(\\d+)_(In|Out|Call)",
+  "zone_suffixes": [
+    "In",
+    "Out",
+    "Call"
+  ],
+  "system_blocks": [
+    "ESTOP1",
+    "MUT_P",
+    "SFDOOR"
+  ],
+  "safety_block_regex": "(?i)(^F_|safety|^F_)",
+  "require_per_zone": [
+    "ESTOP1"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "tia_version": "V19",
+  "xml_files": 753,
+  "blocks_total": 206,
+  "statements_total": 9928,
+  "networks_total": 3237,
+  "zero_statement_blocks": 30,
+  "unsupported_parts_total": 1197,
+  "graph": {
+    "steps": 403,
+    "transitions": 405,
+    "branches": 30,
+    "edges": 863
+  },
+  "graph_transitions_with_condition": 405,
+  "dbs_total": 299
+}

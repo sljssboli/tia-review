@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "standard": "SICAR ProDiag 绑定要求（工位级）",
+  "source": "用户口径：ProDiag 的 FB/DB 本身不看内容，但要检查工位下阀岛与机器人的 FB 是否已绑定对应 ProDiag 块",
+  "note": "绑定关系落在实例 DB 的 AttributeList/AssignedProDiagFB（实测 96 处）",
+  "valve": {
+    "label": "阀岛",
+    "owner_contains": ["_VU", "MKG", "_M3_"],
+    "expect_suffix": "PD1"
+  },
+  "robot": {
+    "label": "机器人",
+    "owner_contains": ["_R01", "_R02", "_R03", "_R04", "_Robot"],
+    "expect_suffix": "ROBPD1"
+  },
+  "station_regex": "\\+(.+?)(?:_VU\\d|_MKG|_M3_|_R0\\d|_Robot)",
+  "id": "R03",
+  "title": "工位下的阀岛与机器人 FB 必须绑定对应 ProDiag 块",
+  "checkpoints": [61],
+  "basis": "SICAR 标准：每工位需有阀岛 ProDiag(…PD1) 与机器人 ProDiag(…ROBPD1) 并完成绑定"
+}

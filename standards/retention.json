@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "standard": "客户焊装 S7-1500（Sicar 标准）CPU 断电保持勾选清单",
+  "source": "PLC断电保持勾选清单.md",
+  "note": "Retain 在 SimaticML 里是 Member/@Remanence='Retain'；实例 DB 的根标签是 SW.Blocks.InstanceDB。",
+  "maindb": {
+    "id": "R01",
+    "title": "工位 MainDB 的完成记忆保持信号必须勾选断电保持",
+    "match": {
+      "name_contains": "MainDB"
+    },
+    "require_retain": [
+      "Station"
+    ],
+    "optional_members": [],
+    "on_missing": "skip",
+    "on_missing_note": "required 成员不存在（如转台工位无 Station）→ 记『无法判定』；also_check_if_present 成员不存在 → 不产生任何提示",
+    "checkpoints": [
+      65
+    ],
+    "basis": "断电保持勾选清单 DB1800 段：Robot（以机器人为 Graph 的完工信号）、Station 为勾选项",
+    "also_check_if_present": [
+      "Robot"
+    ]
+  },
+  "graph_idb": {
+    "id": "R02",
+    "title": "Graph 背景 DB 除标准白名单外必须勾选断电保持",
+    "match": {
+      "tag": "SW.Blocks.InstanceDB",
+      "name_contains": "_Graph"
+    },
+    "exempt_members": [
+      "learningModeThresholdWarn",
+      "learningModeThresholdMax",
+      "opmode",
+      "externalAlarm",
+      "graph",
+      "InterfaceHmi",
+      "statExtendedBlock"
+    ],
+    "checkpoints": [
+      61,
+      65
+    ],
+    "basis": "断电保持勾选清单 DB1881 段：上述 7 项为『未勾选』，其余 Input/Output/Static 全部勾选",
+    "note": "实测：Graph 背景 DB 的 InstanceOfType 也是 'FB'，不能用类型识别，只能按名字含 _Graph 判定"
+  }
+}

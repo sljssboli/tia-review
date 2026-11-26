@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "standard": "Q/ME/BD—GZ013 焊装线体PLC重点程序逻辑规范 V1.3",
+  "id": "R05",
+  "title": "车型相关数据块必须设置断电保持",
+  "checkpoints": [65],
+  "basis": "8.13-2：车型相关的全局数据块必须设置断电保持功能（含 APC 堆栈等数据块）",
+  "note": "实测口径：只判“该 DB 是否设置了断电保持”，不要求全部成员保持——因为 HMI 面板结构、FB 实例、按钮/定时器本就不该保持；保持比例过低时给 warn 提示人工核对",
+  "match": {
+    "name_regex": "(?i)(style|cartype|car_type|车型)",
+    "tags": ["SW.Blocks.GlobalDB", "SW.Blocks.InstanceDB"]
+  },
+  "warn_retain_ratio_below": 0.1,
+  "warn_min_members": 10
+}

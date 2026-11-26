@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "standard": "Q/ME/BD—GZ013 V1.3",
+  "id": "R07",
+  "title": "完工信号必须由 MemoryDisplay FC 产生（每工位都要有调用）",
+  "checkpoints": [
+    65
+  ],
+  "basis": "8.7（业主定义）：完工信号在标准里就是“由 MemoryDisplay 这个 FC 块写出来的”；不用它写的不算完工信号",
+  "note": "因此检查方向是“MemoryDisplay 的覆盖”：全工程必须有调用，且每个工位（以 *MainDB 界定）都应有调用；名字含 finish 但未由 MD 产生的置位不算完工信号，不判",
+  "fc_name_regex": "(?i)memorydisplay",
+  "station_scope": "maindb"
+}

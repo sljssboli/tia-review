@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "note": "规则 ID 全局唯一分配表。新增规则先在此登记，再跑 newrule。改别人的规则要在 PR 里写明原因并 @ 原作者。",
+  "prefixes": {
+    "R": "断电保持 / 数据块（retention）",
+    "N": "命名与结构（naming）",
+    "G": "Graph 流程（graph）",
+    "C": "调用与接口（call）",
+    "T": "变量与地址（tags）",
+    "A": "报警与安全（alarm）",
+    "D": "诊断与 ProDiag（diag）"
+  },
+  "allocated": {
+    "R01": {
+      "title": "工位 MainDB 完成记忆保持信号必须勾选断电保持",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R02": {
+      "title": "Graph 背景 DB 除白名单外必须勾选断电保持",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R03": {
+      "title": "工位程序下的阀岛与机器人实例必须绑定对应 ProDiag 块（一一对应）",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R04": {
+      "title": "安全设备必须调用标准系统块",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R05": {
+      "title": "车型相关数据块必须设置断电保持",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R06": {
+      "title": "完工信号置位：上升沿唯一且在最后",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R07": {
+      "title": "完工类置位必须经由 MemoryDisplay FC",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R08": {
+      "title": "安全程序结构：分区三件套 + 系统块只在安全程序内",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R09": {
+      "title": "阀岛安全24V输出：安全不满足必须立即切断",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R10": {
+      "title": "完工信号必须用置复位指令且不得混用",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R11": {
+      "title": "RobotTechnology 位定义",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R12": {
+      "title": "Tool_NO 位定义",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R14": {
+      "title": "机器人干涉区必须一对一",
+      "author": "lead",
+      "status": "enabled"
+    }
+  },
+  "next_free": {
+    "R": "R15",
+    "N": "N01",
+    "G": "G01",
+    "C": "C01",
+    "T": "T01",
+    "A": "A01",
+    "D": "D01"
+  }
+}

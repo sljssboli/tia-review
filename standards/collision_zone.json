@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "standard": "Q/ME/BD—GZ013 V1.3 5.4",
+  "id": "R14",
+  "title": "机器人干涉区必须一对一（同一区号不得接多台机器人）",
+  "checkpoints": [
+    61
+  ],
+  "basis": "5.4：每台机器人的任意一个干涉区编号只能一对一，不能一对多；模板预设上限 24 个区",
+  "note": "实测：功能块 LQrcar_CollisionToCollision，管脚 Collision_Zon1_IN..Zon8_IN，接入的是对方机器人的 Robot.Collision_Zone_Out（UDT Robot_Collision）",
+  "fn_regex": "(?i)collisiontocollision",
+  "pin_regex": "(?i)Collision_Zon(\\d+)_IN",
+  "max_zones": 24
+}

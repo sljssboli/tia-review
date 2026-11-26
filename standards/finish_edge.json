@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "standard": "Q/ME/BD—GZ013 焊装线体PLC重点程序逻辑规范 V1.3",
+  "id": "R06",
+  "title": "机器人相关完工信号置位逻辑：上升沿必须唯一且位于最后一个条件",
+  "checkpoints": [
+    65
+  ],
+  "basis": "8.7-1（按业主要求修正）：仅机器人相关完工信号必须有上升沿；其他完工类置位可按实际情况不加",
+  "note": "标准原文“所有工位完工信号”不准确：仅机器人相关完工信号必须有上升沿；且经业主确认 AllRobWeldFinish / TipChangeFinish_PB / RobotFinishSegment 属汇总或故障量，不需上升沿",
+  "match": {
+    "target_regex": "(?i)(allrob|robot|机器人)"
+  },
+  "exempt_targets": [
+    "\"00.+RF020MainDB.AllRobWeldFinish\"",
+    "\"00.+RF070MainDB.AllRobWeldFinish\"",
+    "#Robot.TipChangeFinish_PB",
+    "#RobotFault.RobotFinishSegment Not Reset"
+  ],
+  "strict_edge_required": true
+}

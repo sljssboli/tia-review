@@ -1,0 +1,418 @@
+"""CLI 入口（AGENTS.md §6）。
+
+当前实现：`version-check`（任务 A1）。
+其余子命令为占位，明确报"未实现"并给出对应任务号——**不允许静默返回成功**。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import __version__, xmlio
+
+EXIT_OK = 0
+EXIT_WARN = 1
+EXIT_ARGS = 2
+EXIT_FATAL = 3
+
+
+def _fail(msg: str, code: int = EXIT_ARGS) -> int:
+    print(f"错误: {msg}", file=sys.stderr)
+    return code
+
+
+# --------------------------------------------------------------------------
+# version-check
+# --------------------------------------------------------------------------
+def cmd_version_check(args: argparse.Namespace) -> int:
+    root = Path(args.inp)
+    if not root.exists():
+        return _fail(f"路径不存在: {root}", EXIT_FATAL)
+
+    files = list(xmlio.walk_xml(root))
+    if not files:
+        return _fail(f"目录下没有 *.xml: {root}", EXIT_FATAL)
+
+    roots, failures = [], []
+    for p in files:
+        try:
+            roots.append(xmlio.load(p))
+        except Exception as exc:  # 解析失败要计数，不静默
+            failures.append({"file": str(p.relative_to(root)), "error": f"{type(exc).__name__}: {exc}"})
+
+    info = xmlio.detect(roots)
+    warnings = xmlio.check_namespaces(info["namespaces"])
+    if not info["tia_version"]:
+        warnings.append("MISSING_TIA_VERSION")
+    if failures:
+        warnings.append(f"PARSE_FAILURES:{len(failures)}")
+
+    result = {
+        "input": str(root),
+        "xml_files": len(files),
+        "tia_version": info["tia_version"],
+        "namespaces": info["namespaces"],
+        "namespace_versions": info["versions"],
+        "unknown_namespaces": info["unknown"],
+        "warnings": warnings,
+        "parse_failures": failures,
+    }
+
+    if args.json:
+        out = Path(args.json)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"→ {out}")
+
+    if not args.quiet:
+        print(f"输入      : {root}")
+        print(f"XML 文件  : {len(files)}")
+        print(f"TIA 版本  : {info['tia_version'] or '(未知)'}")
+        print("命名空间  :")
+        for fam in sorted(info["versions"]):
+            vers = ", ".join(info["versions"][fam])
+            known = xmlio.KNOWN_NS.get(fam)
+            flag = "" if known and set(info["versions"][fam]) <= known else "   ← 未知版本"
+            print(f"    {fam:<22} {vers}{flag}")
+        if info["unknown"]:
+            print("未知组合  : " + ", ".join(info["unknown"]))
+        if failures:
+            print(f"解析失败  : {len(failures)}")
+            for f in failures[:5]:
+                print(f"    {f['file']}: {f['error']}")
+        print("结论      : " + ("通过（无警告）" if not warnings else f"有 {len(warnings)} 条警告"))
+
+    return EXIT_OK if not warnings else EXIT_WARN
+
+
+# --------------------------------------------------------------------------
+# parse：导出目录 → model/{project.json, blocks.jsonl, parse-report.json}
+# --------------------------------------------------------------------------
+def cmd_parse(args: argparse.Namespace) -> int:
+    from .project import load_project, write_model
+    from .errors import TiaReviewError
+
+    try:
+        proj, stats = load_project(args.inp)
+    except TiaReviewError as exc:
+        return _fail(str(exc), EXIT_FATAL)
+    write_model(proj, stats, args.out)
+    if not args.quiet:
+        print(f"TIA 版本 : {proj.tia_version}")
+        print(f"代码块   : {len(proj.blocks)}")
+        print(f"语句总数 : {stats['statements_total']}")
+        print(f"0 语句块 : {len(stats['zero_statement_blocks'])}")
+        print(f"产物     : {args.out}")
+    warn = bool(proj.warnings) or bool(stats["networks_without_statements"])
+    return EXIT_WARN if warn else EXIT_OK
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    from .report import parsereport
+    from . import verify as verify_mod
+
+    model = Path(args.model)
+    if not (model / "parse-report.json").exists():
+        return _fail(f"找不到 {model / 'parse-report.json'}", EXIT_ARGS)
+    golden = Path(args.golden) if getattr(args, "golden", None) else None
+    baseline = verify_mod.load_json(golden) if golden else None
+    path = parsereport.write_reports(model, args.out, baseline)
+    if not args.quiet:
+        print(f"报告: {path}")
+    return EXIT_OK
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    from .report import parsereport
+    from . import verify as verify_mod
+
+    model = Path(args.model)
+    if not (model / "parse-report.json").exists():
+        return _fail(f"找不到 {model / 'parse-report.json'}", EXIT_ARGS)
+    rep = parsereport.load_report(model)
+    baseline = verify_mod.load_json(args.golden)
+    if not baseline:
+        return _fail(f"基线文件缺失或为空: {args.golden}", EXIT_ARGS)
+    diffs = verify_mod.check(rep, baseline)
+    if diffs:
+        print("基线不一致:")
+        for d in diffs:
+            print(f"  - {d}")
+        return EXIT_WARN
+    print("基线一致 ✔")
+    return EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# check：跑静态规则（阶段 B 的简化入口，直接吃导出目录；A6 完成后可切 --model）
+# --------------------------------------------------------------------------
+def _load_standard() -> dict:
+    base = Path(__file__).resolve().parents[2] / "standards"
+    out = {}
+    for name in sorted(base.glob("*.json")):
+        try:
+            data = json.loads(name.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        out[name.stem] = data
+        if isinstance(data, dict):
+            # 只铺平业务段（maindb/graph_idb/valve/robot …），
+            # 元数据键（id/title…）多个文件会撞，必须留在各自 stem 下
+            for k, v in data.items():
+                if k in ("id", "title", "checkpoints", "basis", "version", "note", "source", "standard"):
+                    continue
+                out.setdefault(k, v)
+    return out
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    from .parse import dbview
+    from .rules import registry as rule_registry
+    from .rules.base import RuleContext
+
+    root = Path(args.inp)
+    if not root.exists():
+        return _fail(f"路径不存在: {root}", EXIT_FATAL)
+
+    standard = _load_standard()
+    dbs = list(dbview.iter_dbs(root))
+    if not dbs:
+        return _fail("导出目录里没有解析到任何 DB", EXIT_FATAL)
+
+    from .parse import blocks as blocks_mod
+
+    blks = []
+    for ref in blocks_mod.iter_code_blocks(root):
+        b = blocks_mod.parse_block(ref)
+        if b is not None:
+            blks.append(b)
+
+    ctx = RuleContext(standard=standard, export_root=root, dbs=dbs, blocks=blks,
+                      capabilities={"db", "lad", "stl", "scl", "graph"})
+    rules = rule_registry.filter_rules(
+        rule_registry.discover(), only=args.only, status=args.status, author=args.author
+    )
+    if not rules:
+        return _fail("没有可运行的规则（检查 --only/--status）", EXIT_ARGS)
+
+    findings, skipped, failed = [], [], []
+    for r in rules:
+        missing = rule_registry.missing_support(r, ctx.capabilities)
+        if missing:
+            skipped.append((r.id, "缺少能力: " + ",".join(missing)))
+            continue
+        try:
+            findings.extend(r.check(ctx))
+        except Exception as exc:  # 规则异常不中断其它规则
+            failed.append((r.id, f"{type(exc).__name__}: {exc}"))
+
+    findings.sort(key=lambda f: (f.rule_id, f.block, f.message))
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # CSV
+    import csv
+
+    with open(out_dir / "findings.csv", "w", encoding="utf-8-sig", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["规则", "级别", "块", "评审项", "问题", "证据"])
+        for f in findings:
+            w.writerow([f.rule_id, f.level, f.block,
+                        "/".join(str(c) for c in f.checkpoints), f.message, f.evidence])
+
+    # Markdown
+    by_level = {"error": 0, "warn": 0, "info": 0}
+    for f in findings:
+        by_level[f.level] = by_level.get(f.level, 0) + 1
+    lines = [
+        "# 断电保持检查结果",
+        "",
+        f"- 导出目录：`{root}`",
+        f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",
+        f"- 运行规则：{len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）",
+        f"- 结论：错误 **{by_level['error']}** / 警告 **{by_level['warn']}** / 提示 **{by_level['info']}**",
+        "",
+        "| 规则 | 级别 | 块 | 问题 | 证据 |",
+        "|---|---|---|---|---|",
+    ]
+    for f in findings:
+        lines.append(f"| {f.rule_id} | {f.level} | {f.block} | {f.message} | {f.evidence} |")
+    if skipped:
+        lines += ["", "## 跳过的规则", ""] + [f"- `{i}`：{why}" for i, why in skipped]
+    if failed:
+        lines += ["", "## 异常规则", ""] + [f"- `{i}`：{why}" for i, why in failed]
+    (out_dir / "check-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    if not args.quiet:
+        print(f"扫描 DB : {len(dbs)}")
+        print(f"规则    : {len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）")
+        print(f"结论    : 错误 {by_level['error']} / 警告 {by_level['warn']} / 提示 {by_level['info']}")
+        print(f"报告    : {out_dir / 'check-report.md'}")
+        for f in findings[:20]:
+            print(f"  [{f.level}] {f.rule_id} {f.block}: {f.message}")
+
+    if failed:
+        return EXIT_FATAL
+    return EXIT_WARN if by_level["error"] or by_level["warn"] else EXIT_OK
+
+
+# --------------------------------------------------------------------------
+# 占位子命令
+# --------------------------------------------------------------------------
+def _todo(task: str, name: str):
+    def run(_args: argparse.Namespace) -> int:
+        print(f"未实现：{name}（任务 {task}，见 AGENTS.md §10）", file=sys.stderr)
+        return EXIT_FATAL
+
+    return run
+
+
+# --------------------------------------------------------------------------
+# B1：规则脚手架与清单（新增规则只加文件，不改既有文件）
+# --------------------------------------------------------------------------
+def cmd_newrule(args: argparse.Namespace) -> int:
+    from .scaffold import FIXTURE_README, RULE_TEMPLATE, TEST_TEMPLATE, slugify
+
+    rid = (args.id or "").strip()
+    if not rid:
+        return _fail("规则 ID 不能为空", EXIT_ARGS)
+    if not rid[0].isalpha():
+        return _fail("规则 ID 必须以字母开头（前缀见 standards/rule_ids.json）", EXIT_ARGS)
+
+    root = Path(__file__).resolve().parents[2]
+    impl_dir = root / "src" / "tia_review" / "rules" / "impl"
+    tests_dir = root / "tests"
+    slug = args.slug or slugify(args.title)[:24] or "rule"
+    module = rid + "_" + slug
+    impl = impl_dir / (module + ".py")
+    if impl.exists():
+        return _fail("规则已存在: " + str(impl), EXIT_ARGS)
+
+    cls = "".join(part.capitalize() for part in module.split("_") if part)
+    if not cls[0].isalpha():
+        cls = "R" + cls
+    subs = (
+        ("__TITLE__", args.title), ("__CLASS__", cls), ("__ID__", rid),
+        ("__LEVEL__", args.level), ("__CHECKPOINTS__", repr([int(c) for c in args.checkpoint] or [0])),
+        ("__BASIS__", args.basis), ("__AUTHOR__", args.author), ("__STATUS__", args.status),
+        ("__MODULE__", module),
+    )
+
+    def fill(text: str) -> str:
+        for k, v in subs:
+            text = text.replace(k, v)
+        return text
+
+    impl_dir.mkdir(parents=True, exist_ok=True)
+    impl.write_text(fill(RULE_TEMPLATE), encoding="utf-8")
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    (tests_dir / ("test_rule_" + rid + ".py")).write_text(fill(TEST_TEMPLATE), encoding="utf-8")
+    fixtures = tests_dir / "fixtures" / rid
+    fixtures.mkdir(parents=True, exist_ok=True)
+    (fixtures / "README.md").write_text(fill(FIXTURE_README), encoding="utf-8")
+
+    print("已生成 3 个文件：")
+    print("  规则   " + str(impl.relative_to(root)))
+    print("  断言   tests/test_rule_" + rid + ".py")
+    print("  样本   tests/fixtures/" + rid + "/README.md")
+    print("")
+    print("下一步：实现 check()，再单跑：")
+    print("  python -m tia_review check --in <导出目录> --out rpt --only " + rid
+          + " --status " + args.status)
+    return EXIT_OK
+
+
+def cmd_rules(args: argparse.Namespace) -> int:
+    from .rules import registry as rule_registry
+
+    rules = rule_registry.filter_rules(
+        rule_registry.discover(), only=args.only, status=args.status, author=args.author)
+    rows = ["| ID | 规则 | 级别 | 评审项 | 状态 | 作者 | 依赖 |",
+            "|---|---|---|---|---|---|---|"]
+    for r in rules:
+        rows.append("| {i} | {t} | {l} | {c} | {s} | {a} | {q} |".format(
+            i=r.id, t=r.title, l=r.level,
+            c="/".join(str(c) for c in r.checkpoints), s=r.status, a=r.author,
+            q=",".join(r.requires) or "—"))
+    md = "# 规则清单（自动生成，勿手改）\n\n" + "\n".join(rows) + "\n"
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(md, encoding="utf-8")
+        print("已写入 " + args.out + "（" + str(len(rules)) + " 条）")
+    else:
+        print(md)
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="tia-review", description="SICAR/客户焊装 PLC 程序只读检查")
+    ap.add_argument("--version", action="version", version=f"tia-review {__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("version-check", help="TIA 版本 + SimaticML 命名空间自检（A1）")
+    p.add_argument("--in", dest="inp", required=True, help="导出目录")
+    p.add_argument("--json", dest="json", default=None, help="结果写入 json 文件")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(func=cmd_version_check)
+
+    p = sub.add_parser("check", help="跑静态规则，产出复核清单（B1）")
+    p.add_argument("--in", dest="inp", required=True, help="导出目录")
+    p.add_argument("--out", dest="out", required=True, help="报告输出目录")
+    p.add_argument("--only", default=None, help="只跑指定规则 ID，如 R01")
+    p.add_argument("--status", default=None, choices=["draft", "review", "enabled"],
+                   help="按状态过滤（默认仅 enabled）")
+    p.add_argument("--author", default=None, help="按作者过滤")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(func=cmd_check)
+
+    p = sub.add_parser("parse", help="解析导出目录 → IR（model/）")
+    p.add_argument("--in", dest="inp", required=True, help="导出目录")
+    p.add_argument("--out", dest="out", required=True, help="模型输出目录")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(func=cmd_parse)
+
+    p = sub.add_parser("report", help="覆盖率与缺口报表")
+    p.add_argument("--model", required=True, help="模型目录")
+    p.add_argument("--out", required=True, help="报告输出目录")
+    p.add_argument("--golden", default=None, help="基线 JSON（可选，用于对比）")
+    p.add_argument("--quiet", action="store_true")
+    p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("verify", help="基线断言")
+    p.add_argument("--model", required=True, help="模型目录")
+    p.add_argument("--golden", required=True, help="基线 JSON")
+    p.set_defaults(func=cmd_verify)
+
+    q = sub.add_parser("newrule", help="生成一条规则的三个文件骨架")
+    q.add_argument("id", help="规则 ID，如 R03（前缀见 standards/rule_ids.json）")
+    q.add_argument("--title", required=True, help="一句话说明")
+    q.add_argument("--checkpoint", nargs="*", default=[], help="评审表项号，可多个")
+    q.add_argument("--level", default="warn", choices=["error", "warn", "info"])
+    q.add_argument("--basis", default="待补依据", help="标准条款 / 教材页")
+    q.add_argument("--author", required=True, help="作者（谁改谁负责）")
+    q.add_argument("--status", default="draft", choices=["draft", "review", "enabled"])
+    q.add_argument("--slug", default=None, help="文件名关键词（默认由标题推导）")
+    q.set_defaults(func=cmd_newrule)
+
+    q = sub.add_parser("rules", help="扫描生成规则清单（不手写）")
+    q.add_argument("--md", action="store_true", help="输出 Markdown（默认行为）")
+    q.add_argument("--out", default=None, help="写入文件，如 rules.md")
+    q.add_argument("--only", default=None)
+    q.add_argument("--status", default=None, choices=["draft", "review", "enabled"])
+    q.add_argument("--author", default=None)
+    q.set_defaults(func=cmd_rules)
+
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
