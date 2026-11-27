@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # N01 断言：04.OpmodesConfig 模式/面板/安全/DryRun 一致性
 
 import sys
@@ -68,17 +68,17 @@ def test_ok():
 
 def test_true_equals_one_ok():
     f = _run(fb_no="TRUE")
-    assert not any(x.level == "warn" and "opmodeNo" in x.message for x in f)
+    assert not [x for x in f if x.level in ("warn", "error")], [x.message for x in f]
 
 
-def test_panel_number_mismatch_warn():
+def test_panel_number_mismatch_error():
     f = _run(panel_no="2")
-    assert any(x.level == "warn" and "面板号与结构下标" in x.message for x in f)
+    assert any(x.level == "error" and "面板号与结构下标" in x.message for x in f)
 
 
-def test_start_button_panel_mismatch_warn():
+def test_start_button_panel_mismatch_error():
     f = _run(sb_extra=3)
-    msgs = [x.message for x in _run(sb_extra=3) if x.level == "warn"]
+    msgs = [x.message for x in _run(sb_extra=3) if x.level == "error"]
     assert any("启动面板集合" in m for m in msgs), msgs
 
 

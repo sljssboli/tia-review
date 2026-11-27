@@ -7,8 +7,8 @@ DryRun 互锁的对应关系。本规则检查：
      `TRUE`/`FALSE` 与 `1`/`0` 等价（SICAR 首实例常用 BOOL 常量）；
   2. 面板号：`LQrcar_PanelHmiExt` 的 `numberPanelHmi` 必须等于 `panelHmi[N]` 的 N，
      且所有面板号唯一；
-  3. 启动按钮：`startButtonOpmode[N]` 引用的面板集合应等于该模式 `1st..16thPanel`
-     的非零面板集合（不一致只报 warn；该位在 PLC 代码中可能只写不读，需按 HMI/工艺确认）；
+  3. 启动按钮：`startButtonOpmode[N]` 引用的面板集合必须等于该模式 `1st..16thPanel`
+     的非零面板集合；不一致即 error（该面板启动不生效，或非本模式面板会误启动）；
   4. 安全映射：面板的 `estopButton` 必须指向该急停实例所在的安全区；
      非 false 的 `allPermOk` 也必须指向同一安全区；
   5. 报警/警告：`plantIdentifier` 与模式号一致，文本列表项按 100+m / 150+m 连续；
@@ -28,7 +28,7 @@ from ...ir import Finding
 class N01OpmodeConfig(Rule):
     id = "N01"
     title = "模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性"
-    level = "warn"
+    level = "error"
     checkpoints = [31]
     basis = "SICAR 模式区模板：模式/面板编号对应、启动按钮面板集合、安全区映射、DryRun 自引用累加"
     author = "lead"
@@ -51,7 +51,7 @@ class N01OpmodeConfig(Rule):
                 break
         if target is None:
             return [self.finding("全工程", "未找到 04.OpmodesConfig 块组，模式区配置无法判定",
-                                 level="warn")]
+                                 level="error")]
 
         stmts: list[tuple[int, str]] = []
         for net in getattr(target, "networks", []) or []:
@@ -63,30 +63,33 @@ class N01OpmodeConfig(Rule):
         modes = self._modes(stmts, mode_fb)
         if not modes:
             return [self.finding(bname, "未识别到 LSicar_Opmode 调用，模式区配置无法判定",
-                                 level="warn")]
+                                 level="error")]
 
         # 1/3. 模式编号 + 启动按钮面板集合
         nums = sorted(modes)
         miss = [n for n in range(1, nums[-1] + 1) if n not in modes]
         if nums[0] != 1 or miss:
             out.append(self.finding(
-                bname, f"模式编号不连续：{nums}；缺少 {miss}", level="warn"))
+                bname, f"模式编号不连续：{nums}；缺少 {miss}", level="error"))
         for m, info in sorted(modes.items()):
             raw = info["opmodeNo"]
             val = self._num(raw)
             if val != m:
                 out.append(self.finding(
                     bname, f"模式 {m:02d} 的 opmodeNo 写成 `{raw}`（应为 {m}）",
-                    level="warn", network=info["net"],
+                    level="error", network=info["net"],
                     evidence="LSicar_Opmode(opmodeNo := ...)"))
             sb = self._start_panels(stmts, m)
             if sb is not None and sb != set(info["panels"]):
+                miss = sorted(set(info["panels"]) - sb)
+                extra = sorted(sb - set(info["panels"]))
                 out.append(self.finding(
                     bname,
                     f"模式 {m:02d} 的启动面板集合与模式面板集合不一致："
-                    f"startButtonOpmode={sorted(sb)}，模式面板={sorted(info['panels'])}",
-                    level="warn", network=info["net"],
-                    evidence="若刻意只允许部分面板启动，请在标准中登记例外"))
+                    f"startButtonOpmode={sorted(sb)}，模式面板={sorted(info['panels'])}；"
+                    f"缺少 {miss or '无'}，多出 {extra or '无'}",
+                    level="error", network=info["net"],
+                    evidence="两个集合必须一致：模式面板的启动按钮都应计入该模式"))
         out.append(self.finding(
             bname, f"识别模式 {len(modes)} 个：{', '.join(f'{m:02d}' for m in sorted(modes))}",
             level="info"))
@@ -99,36 +102,36 @@ class N01OpmodeConfig(Rule):
                     bname,
                     f"面板号与结构下标不一致：numberPanelHmi=`{p['number']}`，"
                     f"structPanelHmi=panelHmi[{p['struct']}]",
-                    level="warn", network=p["net"]))
+                    level="error", network=p["net"]))
         estop_zone = self._estop_zones(ctx)
         for p in panels:
             dm = re.match(r'InterfaceSafeToStnd\.SafetyZone(\d{2})Diag\.(.+)_Diag$', p["estop"])
             if not dm:
                 out.append(self.finding(
-                    bname, f"面板急停诊断格式异常：{p['estop']}", level="warn", network=p["net"]))
+                    bname, f"面板急停诊断格式异常：{p['estop']}", level="error", network=p["net"]))
                 continue
             zone, member = dm.group(1), dm.group(2)
             real = estop_zone.get(member)
             if real is None:
                 out.append(self.finding(
                     bname, f"面板急停 `{member}` 在安全程序中找不到对应实例",
-                    level="warn", network=p["net"], evidence=p["estop"]))
+                    level="error", network=p["net"], evidence=p["estop"]))
             elif real != zone:
                 out.append(self.finding(
                     bname,
                     f"面板急停 `{member}` 指向 Zone{zone}，但安全程序实例在 Zone{real}",
-                    level="warn", network=p["net"], evidence=p["estop"]))
+                    level="error", network=p["net"], evidence=p["estop"]))
             ap = re.match(r'"InterfaceSafeToStnd\.SafetyZone(\d{2})\.safety\.allPermOk"', p["allPermOk"])
             if ap and ap.group(1) != zone:
                 out.append(self.finding(
                     bname,
                     f"面板 allPermOk 指向 Zone{ap.group(1)}，与急停所在 Zone{zone} 不一致",
-                    level="warn", network=p["net"], evidence=p["allPermOk"]))
+                    level="error", network=p["net"], evidence=p["allPermOk"]))
         uniq = len({str(p["number"]) for p in panels})
         out.append(self.finding(
             bname, f"识别面板 {len(panels)} 个（唯一编号 {uniq} 个）", level="info"))
         if panel_err:
-            out.append(self.finding(bname, panel_err, level="warn"))
+            out.append(self.finding(bname, panel_err, level="error"))
 
         # 5. 报警/警告
         alarm_items, warn_items = [], []
@@ -148,7 +151,7 @@ class N01OpmodeConfig(Rule):
                 if item != base + mode:
                     out.append(self.finding(
                         bname, f"模式 {mode:02d} 的{label}文本项 {item} 不等于 {base + mode}",
-                        level="warn", network=net))
+                        level="error", network=net))
         # plantIdentifier 的 OPModeNN 必须与实例名 InstAlarm/WarnOpmodeNN 的模式号一致
         for net, st in stmts:
             pm = re.search(r"plantIdentifier := WSTRING#'OPMode(\d+)'", st)
@@ -157,7 +160,7 @@ class N01OpmodeConfig(Rule):
                 out.append(self.finding(
                     bname,
                     f"plantIdentifier OPMode{pm.group(1)} 与实例 Opmode{im.group(1)} 不一致",
-                    level="warn", network=net))
+                    level="error", network=net))
         out.append(self.finding(
             bname, f"报警文本项 {len(alarm_items)} 个、警告文本项 {len(warn_items)} 个",
             level="info"))
