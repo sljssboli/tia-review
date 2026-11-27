@@ -255,7 +255,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     for f in findings:
         by_level[f.level] = by_level.get(f.level, 0) + 1
     lines = [
-        "# 断电保持检查结果",
+        "# 静态检查结果",
         "",
         f"- 导出目录：`{root}`",
         f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",

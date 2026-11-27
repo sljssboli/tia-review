@@ -5,8 +5,8 @@
   "statements_total": 9928,
   "networks_total": 3237,
   "zero_statement_blocks": 30,
-  "unsupported_parts_total": 1213,
-  "note": "unsupported_parts_total = 未支持元件 1197 + 未解析条件 16（(unresolved_condition)），与检查报告口径一致",
+  "unsupported_parts_total": 1207,
+  "note": "unsupported_parts_total = 未支持元件 1197 + 未解析条件 10（(unresolved_condition)）。2026-11-27 修复 LAD 星形连线（并联支路曾被误当串联）后，未解析条件由 16 降为 10；语句总数与块数不变",
   "graph": {
     "steps": 403,
     "transitions": 405,

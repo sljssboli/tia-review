@@ -157,8 +157,11 @@ class Net:
         # ---- Wires 是 <Parts> 的兄弟节点（坑：不能在 Parts 里找）----
         wires_el = next(iter(xmlio.children(flg, "Wires")), None)
         for w in xmlio.children(wires_el, "Wire"):
-            # ★ 一个 Wire 可能是**链式**：POWER -> 29.in -> 31.in -> 35.in
-            #   只取前两点会丢掉后面的连接（曾导致 Coil 输入解析不出，进而渲染成假的 TRUE）
+            # ★ 一个 Wire = **同一电位的星形连接**：首点为源，其余全部是汇
+            #   POWER -> 29.in / 31.in / 35.in 是四路并联，不是串联。
+            #   旧实现按“相邻点串链”，会把这些并联支路渲染成假的 AND 累积
+            #   （例：false:=alwaysFalse; true:=alwaysFalse AND alwaysTrue）。
+            #   只取前两点又会丢掉后面的汇（坑 28 的原始故障），故取“首点→其余”。
             cps = []
             for c in xmlio.children(w):
                 t = xmlio.loc(c.tag)
@@ -170,9 +173,11 @@ class Net:
                     cps.append(("ID", xmlio.attr(c, "UId", "")))
                 elif t == "OpenCon":
                     continue
-            for a, b in zip(cps, cps[1:]):
-                self.drv.setdefault(b, []).append(a)
-                self.rev.setdefault(a, []).append(b)
+            if cps:
+                src, sinks = cps[0], cps[1:]
+                for b in sinks:
+                    self.drv.setdefault(b, []).append(src)
+                    self.rev.setdefault(src, []).append(b)
 
         # 按「引脚」再索引一次，供 pin_facts() 以 O(1) 取某元件全部引脚（坑 15）
         self.pin_src: dict[str, dict[str, list]] = {}
@@ -282,6 +287,11 @@ class Net:
             return None
         srcs = self.sources(uid, pin)
         if not srcs:
+            # 输出引脚没有“上游”：它的值由元件自身决定。
+            # 漏掉这一支会让经触点送入的 Call 实参变成 `?`
+            # （例：OPModeReset(inpReset := ?)）。
+            if pin == "out" or pin.startswith("out"):
+                return self.part_out(uid, pin, depth + 1)
             return None
         if len(srcs) > 1:
             vals = [v for v in (self.sig(s, depth + 1) for s in srcs) if v is not None]
@@ -426,7 +436,13 @@ def parse_network(flg_elem) -> Network:
             target = net.write_target(uid)
             if not target:
                 continue
-            s, r = net.expr(uid, "s"), net.expr(uid, "r1")
+            # 实测 V19：Rs 的置位脚是 s1、复位脚是 r；旧代码按 s/r1 取，恒为 None
+            s = net.expr(uid, "s")
+            if s is None:
+                s = net.expr(uid, "s1")
+            r = net.expr(uid, "r1")
+            if r is None:
+                r = net.expr(uid, "r")
             leaves(s, read_acc)
             leaves(r, read_acc)
             write_acc.add(target)
@@ -436,7 +452,9 @@ def parse_network(flg_elem) -> Network:
             c = net.calls[uid]
             args, pins = [], {}
             for pname, section in c["params"].items():
-                v = net.pin_text(uid, pname)
+                # 输出参数在 XML 里的连线方向是 PIN -> IdentCon（与输入相反），
+                # 只查 sources 会漏掉，表现为 "#FB(out => ?)" 且目标变量“从未被写”。
+                v = net.write_target(uid, pname) if section == "Output" else net.pin_text(uid, pname)
                 pins[pname] = Pin(name=pname, section=section or "Input",
                                   connected=v is not None, source=v, is_constant=False)
                 if v is not None:
