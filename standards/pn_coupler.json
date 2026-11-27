@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "R15",
+  "title": "PN/PN 耦合器安全交换块：网络位置、LADDR、DP_DP_ID 必须成对正确",
+  "category": "硬件组态/网络",
+  "checkpoints": [21],
+  "basis": "Siemens PN/PN Coupler 模板（RCVDP/SENDDP）：从其他 PLC 读取放第一个网络、发给其他 PLC 放最后一个网络；LADDR 指向成对的 PROFIsafe 子模块；DP_DP_ID 按“对方ID+本机ID / 本机ID+对方ID”成对编码",
+  "note": "本工程实例：RCVDP N1 DP_DP_ID=2019、LADDR=PLC20~PROFIsafe_IN_OUT_12_Byte___6_Byte_1；SENDDP N22 DP_DP_ID=1920、LADDR=PLC20~PROFIsafe_IN_OUT_6_Byte___12_Byte_1。即本机 19、对方 20，收发字节数互补。",
+  "receiver": "RCVDP",
+  "sender": "SENDDP",
+  "laddr_regex": "^PLC(\\d+)~PROFIsafe_IN_OUT_(\\d+)_Byte_+(\\d+)_Byte_+\\d+$",
+  "dp_id_digits": 4,
+  "pair_rule": "receive = partner*100 + own; send = own*100 + partner",
+  "required": false
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "note": "SICAR 模板预留的安全设备位。奇瑞焊装车间当前没有这些设备，因此默认 enabled=false：A09 只输出 info 并跳过，不判违规。现场真正使用某类设备时，把该设备的 enabled 改为 true，A09 才会检查其是否实现。",
+  "id": "A09",
+  "title": "模板预留安全设备开关：未启用不检查，启用后必须实现",
+  "checkpoints": [28],
+  "basis": "SICAR 模板预留位（滑门 AllSlideDoorOk、机器人急停/安全门输出）；用户口径 2026-11-27：奇瑞焊装无此类设备，预留不检查",
+  "devices": [
+    {
+      "key": "all_slide_door_ok",
+      "name": "滑门安全信号（generalSafety.allSlideDoorOk）",
+      "enabled": false,
+      "detect_regex": "(?i)allSlideDoorOk\"?\\s*:=",
+      "where": "SafetyZoneNN.generalSafety.allSlideDoorOk / safetyToPre / safetyToNext",
+      "reason": "奇瑞焊装车间无滑门设备，属 SICAR 模板预留"
+    },
+    {
+      "key": "robot_estop_output",
+      "name": "机器人急停/安全门输出（Estop_To_Robot / Astop_To_Robot 网络）",
+      "enabled": false,
+      "detect_regex": "(ESTOP|SafetyDoor)_OutPut\\s*:=",
+      "where": "SafetyZoneNN_Out 的 Estop_To_Robot / Astop_To_Robot 网络",
+      "reason": "仅机器人工位使用；无机器人工位的安全区为模板空网络"
+    }
+  ]
+}

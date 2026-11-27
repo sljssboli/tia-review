@@ -91,12 +91,19 @@ class A04SafetyCallChain(Rule):
                         level="error", evidence="A16：安全块必须接入 SafetyMain_Rtg1"))
 
         # ③ FOB → SafetyMain_Rtg1
+        fob_required = bool(cfg.get("fob_check", True))
         fobs = [b for b in ctx.blocks if fob_rx.search(getattr(b, "name", "") or "")]
         if not fobs:
-            out.append(self.finding(
-                "全工程",
-                "未发现 FOB（FOB_Rtg1 50ms / OB10000）导出——属固有导出缺口，执行链入口无法判定",
-                level="warn", evidence="AGENTS.md 坑 2/23：F 运行组 OB 不随块导出"))
+            if fob_required:
+                out.append(self.finding(
+                    "全工程",
+                    "未发现 FOB（FOB_Rtg1 50ms / OB10000）导出——属固有导出缺口，执行链入口无法判定",
+                    level="warn", evidence="AGENTS.md 坑 2/23：F 运行组 OB 不随块导出"))
+            else:
+                out.append(self.finding(
+                    "全工程",
+                    "FOB 不在检查范围（项目口径 fob_check=false），未导出属正常",
+                    level="info", evidence="standards/safety_chain.json: fob_check=false"))
         elif main is not None:
             for fob in fobs:
                 callees = {c.callee for c in block_calls(fob)}

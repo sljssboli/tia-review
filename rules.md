@@ -10,6 +10,7 @@
 | A06 | 安全程序 | 安全设备系统块关键常量管脚取值必须符合标准 | warn | 22/23/24 | enabled | lead | lad |
 | A07 | 安全程序 | 安全接口转换块（FC9900/FC9901）必须被调用 | warn | 29 | enabled | lead | lad |
 | A08 | 安全程序 | 安全区输出块必须包含安全 24V 输出（*_Safety_Power） | error | 28 | enabled | lead | lad |
+| A09 | 安全程序 | 模板预留安全设备开关：未启用不检查，启用后必须实现 | info | 28 | enabled | lead | lad |
 | R01 | 断电保持 | 工位 MainDB 的完成记忆保持信号（Station / Robot）必须勾选断电保持 | error | 65 | enabled | lead | db |
 | R02 | 断电保持 | Graph 背景 DB 除 7 项白名单外必须勾选断电保持 | error | 61/65 | enabled | lead | db |
 | R03 | 报警与ProDiag | 工位程序下的阀岛与机器人实例必须绑定对应 ProDiag 块（一一对应） | error | 61 | enabled | lead | db |
@@ -23,3 +24,4 @@
 | R11 | 机器人程序 | 机器人工艺位 RobotTechnology 必须符合位定义 | warn | 65 | enabled | lead | lad |
 | R12 | 机器人程序 | 机器人工具号 Tool_NO 必须符合位定义 | warn | 65 | enabled | lead | lad |
 | R14 | 机器人程序 | 机器人干涉区必须一对一（同一区号不得接多台机器人） | error | 61 | enabled | lead | lad |
+| R15 | 硬件组态/网络 | PN/PN 耦合器安全交换块：网络位置、LADDR、DP_DP_ID 必须成对正确 | error | 21 | enabled | lead | lad |

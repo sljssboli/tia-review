@@ -76,6 +76,11 @@
       "author": "lead",
       "status": "enabled"
     },
+    "R15": {
+      "title": "PN/PN 耦合器安全交换块：网络位置、LADDR、DP_DP_ID 必须成对正确",
+      "author": "lead",
+      "status": "enabled"
+    },
     "A01": {
       "title": "安全区编号必须从 01 开始连续，数量不超过模板上限",
       "author": "lead",
@@ -115,15 +120,20 @@
       "title": "安全区输出块必须包含安全 24V 输出",
       "author": "lead",
       "status": "enabled"
+    },
+    "A09": {
+      "title": "模板预留安全设备开关：未启用不检查，启用后必须实现",
+      "author": "lead",
+      "status": "enabled"
     }
   },
   "next_free": {
-    "R": "R15",
+    "R": "R16",
     "N": "N01",
     "G": "G01",
     "C": "C01",
     "T": "T01",
-    "A": "A09",
+    "A": "A10",
     "D": "D01"
   }
 }
