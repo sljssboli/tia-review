@@ -1,148 +1,244 @@
 # tia-review
 
-> **TIA Portal 静态规则检查工具** —— 把 PLC 工程导出为 SimaticML XML，用可插拔的静态规则做合规检查。
+> **TIA Portal 工程静态检查工具**：把 PLC 工程只读导出为 SimaticML XML，离线解析成 IR，再用可插拔规则做合规检查。
 >
-> 面向焊装线 SICAR 类工程：断电保持、ProDiag 绑定、安全程序、GRAPH 流程、机器人管脚等。
-
-**当前状态**：21 条规则、16 类开关、124 条断言、零第三方依赖。在真实工程（TIA V19，753 个 XML、9 928 条语句、299 个 DB）上**0 错误**。
+> 面向焊装线 SICAR 类工程：安全程序、用户程序站结构、模式区配置、PN/PN 安全交换、断电保持、ProDiag 绑定、Graph 流程、机器人管脚与完工信号。
 
 ---
 
-## 为什么不用现成工具
+## 当前状态
 
-| 现成方案 | 问题 |
-|:--|:--|
-| TIA Openness 自带的检查 | 只能查"能不能编译"，查不了规范符合性 |
-| 商业静态检查插件 | 规则黑盒、噪声极大（实测某插件 8 432 条告警里 97% 是噪声），且不能按企业标准改 |
-| 人工评审 | 100 项评审表，人工要 2–3 天/工程 |
+| 项 | 数值 |
+|---|---|
+| 规则 | **29 条**（`A01–A12`、`C01`、`D01`、`N01`、`R01–R12`（R13 未使用）、`R14`、`R15`） |
+| 规则分类 | **16 类**，支持 include / exclude 开关 |
+| 测试 | **32 个测试文件**，全部通过 |
+| 依赖 | **零第三方依赖**（仅 Python 标准库） |
+| 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
+| 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
 
-本工具的目标是：**规则可自己写、结论可复现、噪声可控**。
+---
+
+## 它能检查什么
+
+| 范围 | 典型规则 |
+|---|---|
+| **安全程序（02.SafeOB）** | 安全区编号/框架/调用链、ESTOP1/SFDOOR/MUT_P 必填管脚与常量、安全 24V 输出、汇总覆盖与 `powerOn01` 链、实例/DB/诊断命名、调试位旁路 |
+| **用户程序（05.UserProgram）** | 站结构（Main/Diag/Status/UserDefine）、Main 是否调完本组块、孤儿块、块号与名称前缀、机器人工艺位/工具号/干涉区 |
+| **模式区配置（04.OpmodesConfig）** | 模式号/`opmodeNo`、面板号/结构下标、`startButtonOpmode` 面板集合、急停与 `allPermOk` 安全区映射、报警文本项、DryRun 互锁 |
+| **PN/PN 安全交换** | `RCVDP`/`SENDDP` 首末网络位置、`LADDR`、`DP_DP_ID` 成对编码、收发字节互补 |
+| **断电保持** | MainDB 完成记忆、Graph 背景 DB、车型相关 DB 的 `Remanence` |
+| **ProDiag** | 阀岛/机器人实例与 ProDiag 块一一绑定（块内容本身不检查） |
+| **完成信号** | MemoryDisplay 调用、完工信号置复位/普通线圈是否混用、机器人上升沿 |
+| **Graph** | 步/转换/分支/边结构与分支开闭基数校验 |
+| **豁免清单** | 已人工确认的未支持元件（CONCAT/S_Move/BLKMOV/Graph marker）可审计地跳过；未确认的仍报警告 |
 
 ---
 
 ## 核心设计
 
 | 设计 | 说明 |
-|:--|:--|
-| **只读** | 从不 Save / Download / Delete 工程；无界面直开 `.ap19`，不开博图也能导 |
+|---|---|
+| **只读** | 从不 Save / Download / Delete / Import；无界面直开 `.ap19`，结束只 `Dispose()` |
 | **零依赖** | 只用 Python 标准库，现场机器不需要 pip |
-| **命名空间无关** | 按 XML 本地名匹配，`FlgNet/v4→v5` 升级不会静默返回 0 条 |
-| **不静默** | 任何"没解析出来"都落成 warning 或计数，绝不编造默认值 |
+| **命名空间无关** | 按 XML 本地名匹配；`FlgNet/v4→v5` 升级不会静默返回 0 条 |
+| **不静默** | 任何“没解析出来”都落成 warning、计数或 `?`，绝不编造默认值 |
 | **规则插件化** | 一条规则 = 一个文件；零注册表自动发现 → 多人并行零 git 冲突 |
-| **IR 隔离** | 解析层只产出 `ir.*`，规则只消费 `ir.*`，不碰 XML |
+| **IR 隔离** | `parse/*` 只产出 `ir.*`，`rules/*` 只消费 `ir.*`，不互传 XML 节点 |
+| **可审计豁免** | `standards/confirmed_ignore.json` 记录确认人/时间/原因；未列入清单的元件仍报警 |
 
 ---
 
 ## 快速开始
 
+### 环境
+
+- Windows + **PowerShell 5.1 x64**（只有它能加载 Openness 程序集）
+- Python **3.10+**（只用标准库）
+- TIA Portal V16/V17/V19（Openness DLL 随安装提供）
+
+### 1. 克隆
+
 ```powershell
-# 1) 全量导出工程（PowerShell 5.1 x64，不需要先开博途）
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\export_all.ps1 `
-    -Out C:\tx\run1 -ProjectNameLike "*PLC19*" `
-    -Dll "C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V19\Siemens.Engineering.dll"
-
-# 2) 解析成模型
-$env:PYTHONPATH = "<repo>\src"
-python -m tia_review parse --in C:\tx\run1 --out model
-
-# 3) 跑规则
-python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
-
-# 4) 看结果
-#    检查结果-全规则\check-report.md   （人看）
-#    检查结果-全规则\findings.csv      （机读，Excel 可开）
+git clone https://github.com/sljssboli/tia-review.git
+cd tia-review
 ```
 
----
-
-## 内置规则（21 条）
-
-| ID | 规则 | 依据（SICAR 逻辑规范） |
-|:--|:--|:--|
-| A01 | 安全区编号必须从 01 连续，数量不超模板上限 | 02.SafeOB 解析 A02/A03 |
-| A02 | 安全区块编号必须与区号对应 | 02.SafeOB 解析 A20 |
-| A03 | 安全框架块与接口数据块必须齐全 | A10 / A14 / A22 |
-| A04 | 安全区调用链必须完整 | A15 / A16 / A18 |
-| A05 | 安全设备系统块必填管脚必须完整 | A05–A08 |
-| A06 | 安全设备系统块关键常量取值必须符合标准 | A09 |
-| A07 | 安全接口转换块（FC9900/FC9901）必须被调用 | A19 |
-| A08 | 安全区输出块必须包含安全 24V 输出 | A11 |
-| R01 | 工位 MainDB 完成记忆保持信号必须断电保持 | 8.13-3 |
-| R02 | Graph 背景 DB 除 7 项白名单外必须断电保持 | 8.13-1 |
-| R03 | 工位程序下阀岛/机器人实例必须绑定 ProDiag | 评审项 61 |
-| R04 | 安全设备必须调用标准系统块（ESTOP1 / MUT_P / SFDOOR） | 4.1.1 / 4.2.1 / 4.3.1 / 4.4.1 |
-| R05 | 车型相关数据块必须断电保持 | 8.13-2 |
-| R06 | 机器人完工信号上升沿必须唯一且在最后 | 8.7-1 |
-| R07 | 完工信号必须由 MemoryDisplay FC 产生 | 8.7 |
-| R08 | 安全程序结构：分区三件套 + 系统块只在安全程序内 | 第 4 章 |
-| R09 | 阀岛安全 24V 输出：安全不满足必须立即切断 | 8.12 要求 1/3 |
-| R10 | 完工信号必须用置复位指令且不得混用 | 6.1.2 |
-| R11 | `RobotTechnology` 必须符合位定义 | 5.7 |
-| R12 | `Tool_NO` 必须符合位定义 | 5.8 |
-| R14 | 机器人干涉区必须一对一 | 5.4 |
-
----
-
-## 按类开关（降噪）
-
-16 类规则可按项目范围开/关，避免“全量跑”产生无关告警：
+### 2. 只读导出
 
 ```powershell
-# 列出 16 类及规则数
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\export_all.ps1 `
+    -Out C:\tx\run1 `
+    -Project "D:\2.项目\安庆\程序检查\RF-PLC19_20261123_1038_V19\RF-PLC19_20261123_1038_V19.ap19" `
+    -Dll "C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V19\Siemens.Engineering.dll"
+```
+
+> 也可以附着已打开的 TIA 实例：把 `-Project` 换成 `-ProjectNameLike "*PLC19*"`。
+> 导出路径建议用短根（如 `C:\tx\...`），避免 Windows 260 字符限制。
+
+### 3. 解析 + 覆盖率报告
+
+```powershell
+$env:PYTHONPATH = "$PWD\src"
+python -m tia_review parse  --in C:\tx\run1 --out model
+python -m tia_review report --model model  --out rpt
+```
+
+产物：
+
+- `model\project.json`、`model\blocks.jsonl`、`model\parse-report.json`
+- `rpt\coverage.md`（先看缺口，再看结论）
+
+### 4. 跑规则
+
+```powershell
+python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
+```
+
+产物：
+
+- `检查结果-全规则\check-report.md`（人看）
+- `检查结果-全规则\findings.csv`（机读，Excel 可开）
+
+---
+
+## CLI 命令
+
+| 命令 | 用途 |
+|---|---|
+| `tia-review version-check --in <导出目录>` | 检查命名空间指纹与导出完整性 |
+| `tia-review parse --in <导出目录> --out <model>` | 解析成 IR（`blocks.jsonl` / `parse-report.json`） |
+| `tia-review report --model <model> --out <rpt>` | 生成覆盖率与缺口报告 |
+| `tia-review verify --model <model> --golden <json>` | 与解析基线逐项断言 |
+| `tia-review check --in <导出目录> --out <rpt>` | 跑规则，输出 MD/CSV |
+| `tia-review rules [--md]` | 列出规则或生成 `rules.md` |
+| `tia-review newrule <ID> ...` | 生成规则三件套骨架 |
+
+`check` 常用选项：
+
+```powershell
+--only A05                 # 只跑一条
+--category 安全程序         # 只跑一类（中文名或 alias）
+--exclude-category retention,finish
+--status draft             # 只跑草稿规则
+--author 张三
+--list-categories          # 列出 16 类及规则数
+```
+
+退出码：`0` 正常；`1` 完成但有 warning/未覆盖；`2` 参数错误；`3` 解析失败；`4` 存在 error 级 finding。
+
+---
+
+## 规则清单（29 条）
+
+| ID | 分类 | 规则 | 级别 |
+|---|---|---|---|
+| A01 | 安全程序 | 安全区编号从 01 连续，数量不超模板上限 | warn |
+| A02 | 安全程序 | 安全区块编号与区号对应（10000+区号×1000+偏移） | warn |
+| A03 | 安全程序 | 安全框架块与接口数据块齐全 | error |
+| A04 | 安全程序 | 安全区调用链完整（_Call→In/Out，主块→全部 _Call） | error |
+| A05 | 安全程序 | ESTOP1/SFDOOR/MUT_P 必填管脚完整 | error |
+| A06 | 安全程序 | 系统块关键常量管脚取值符合标准 | warn |
+| A07 | 安全程序 | 安全接口转换块 FC9900/FC9901 被调用 | warn |
+| A08 | 安全程序 | 安全区输出块包含 `*_Safety_Power` | error |
+| A09 | 安全程序 | 模板预留安全设备开关：未启用不检查，启用后必须实现 | info |
+| A10 | 安全程序 | 汇总覆盖本区全部设备，安全电输出必须用 `powerOn01` | error |
+| A11 | 安全程序 | 实例名 / DB 成员 / 诊断成员对应 | warn |
+| A12 | 安全程序 | 安全程序内不得引用通用调试/屏蔽位 | warn |
+| C01 | 程序块调用 | 用户程序站结构：Main 调完本组块、无孤儿、编号对应 | error |
+| D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn |
+| N01 | 模式区配置 | 模式号/面板映射/安全映射/DryRun 互锁一致 | error |
+| R01 | 断电保持 | 工位 MainDB 完成记忆保持信号必须断电保持 | error |
+| R02 | 断电保持 | Graph 背景 DB 除白名单外必须断电保持 | error |
+| R03 | 报警与 ProDiag | 阀岛/机器人实例必须绑定对应 ProDiag | error |
+| R04 | 安全程序 | 安全设备必须调用标准系统块 | error |
+| R05 | 断电保持 | 车型相关数据块必须断电保持 | error |
+| R06 | 机器人程序 | 机器人完工信号上升沿唯一且在最后 | error |
+| R07 | 完成信号 | 完工信号必须由 MemoryDisplay FC 产生 | error |
+| R08 | 安全程序 | 安全程序结构：三件套 + 系统块只在安全程序内 | error |
+| R09 | 安全程序 | 阀岛安全 24V：安全不满足立即切断 | error |
+| R10 | 完成信号 | 完工信号必须用置位/复位，且不得与普通线圈混用 | error |
+| R11 | 机器人程序 | `RobotTechnology` 位定义 | warn |
+| R12 | 机器人程序 | `Tool_NO` 位定义 | warn |
+| R14 | 机器人程序 | 机器人干涉区一对一 | error |
+| R15 | 硬件组态/网络 | PN/PN 耦合器：网络位置、LADDR、DP_DP_ID 成对 | error |
+
+完整元数据（评审项、作者、依赖）见 [`rules.md`](rules.md)。
+
+---
+
+## 16 类开关
+
+命名与结构、程序块调用、安全程序、机器人程序、Graph 程序、输送/驱动器、
+阀岛/气缸/传感器、完成信号、断电保持、PLC 变量、硬件组态/网络、报警与 ProDiag、
+调试与屏蔽、模式区配置、AGV/物流接口、LineMES 能源采集。
+
+```powershell
 python -m tia_review check --list-categories
-
-# 只跑安全程序（中文名或英文 alias 都行）
 python -m tia_review check --in C:\tx\run1 --out rpt --category safety
-
-# 排除断电保持 + 完成信号
 python -m tia_review check --in C:\tx\run1 --out rpt --exclude-category retention,finish
 ```
 
-分类：命名与结构、程序块调用、安全程序、机器人程序、Graph程序、输送/驱动器、
-阀岛/气缸/传感器、完成信号、断电保持、PLC变量、硬件组态/网络、报警与ProDiag、
-调试与屏蔽、模式区配置、AGV/物流接口、LineMES能源采集。
-
-规则元数据用 canonical 中文名；命令行 alias 见 `standards/categories.json`。
+分类常量见 [`standards/categories.json`](standards/categories.json)。
 
 ---
 
-## 写一条新规则（多人协同）
+## 写一条新规则
 
 ```powershell
-# 领号（standards\rule_ids.json 里有 next_free）
-python -m tia_review newrule R15 --title "规则一句话" --checkpoint 65 `
+python -m tia_review newrule A13 --title "规则一句话" --checkpoint 65 `
     --level warn --basis "标准条款" --author 你的名字
-
-# 实现 check() 后单跑
-python -m tia_review check --in <导出目录> --out rpt --only R15 --status draft
 ```
 
-**一条规则 = 三个文件**：
+一条规则 = 三个文件：
 
-```
-src/tia_review/rules/impl/R15_关键词.py   # 实现（唯一入口）
-tests/test_rule_R15.py                    # 断言：正例不报 + 反例必报
-tests/fixtures/R15/                       # 样本
+```text
+src/tia_review/rules/impl/A13_关键词.py   # 实现（唯一入口）
+tests/test_rule_A13.py                    # 断言：正例不报 + 反例必报
+tests/fixtures/A13/                       # 样本（可选，小样本 < 50 KB）
 ```
 
-新增规则**只加文件、不改既有文件** → 多人并行零冲突。
+规则元数据必须写全：`id / title / level / category / checkpoints / basis / author / status / requires`。
+新增规则**只加文件、不改既有文件**；`rules/registry.py` 自动发现。
 
 ---
 
-## 目录
+## 输出与判读
 
-```
+| 文件 | 内容 |
+|---|---|
+| `model/parse-report.json` | 块数、语句数、未支持元件、未解析条件、0 语句块、解析失败 |
+| `rpt/coverage.md` | 覆盖率与缺口（先看这个） |
+| `检查结果/check-report.md` | 每条规则的发现（MD） |
+| `检查结果/findings.csv` | 规则、级别、块、评审项、问题、证据（CSV） |
+
+- **error**：确定的违规，需修。
+- **warn**：需人工确认的偏差/风险。
+- **info**：检查通过、匹配数量、或“无法判定”的说明。
+- 规则必须输出“匹配到 N 个对象”；0 个对象不能算通过。
+- 表达式解析失败返回 `?`，规则遇到 `?` 判“无法判定”，不得当通过或违规。
+
+---
+
+## 目录结构
+
+```text
 src/tia_review/
-├─ ir.py              冻结的 IR 契约
-├─ xmlio.py           命名空间无关的 XML 读取 + 版本自检
-├─ parse/             blocks(分派) / lad / stl / scl / graph / dbview
-├─ rules/             base / registry(自动发现) / categories(16 类) / consts / safety_util / impl(21 条规则)
-├─ report/            覆盖率与缺口报表
-└─ cli.py             version-check / parse / report / verify / check / rules / newrule
+├─ ir.py                冻结的 IR 契约（Operand/Pin/Call/Network/Block/Graph）
+├─ xmlio.py             命名空间无关的 XML 读取 + 版本自检
+├─ project.py           导出目录 → Project
+├─ parse/               blocks(唯一分派) / lad / stl / scl / graph / dbview
+├─ rules/               base / registry(自动发现) / categories / consts / safety_util / impl
+├─ report/              覆盖率与缺口
+├─ scaffold.py          newrule 模板
+├─ verify.py            基线断言
+└─ cli.py               version-check / parse / report / verify / check / rules / newrule
 
-standards/            规则常量（改标准不必改代码；含 categories.json）
-tools/                只读导出脚本（PowerShell）
-tests/                124 条断言
+standards/              规则常量（块号、管脚、分类、豁免清单、PN/PN 规则）
+tools/                  只读导出脚本（PowerShell 5.1）
+tests/                  32 个测试文件（规则正反例 + LAD 连线 + 分类）
+goldens/                解析基线
+需求池.md               阶段 C 需求（工艺信息采集 UI / 安全区相邻关系）
 ```
 
 ---
@@ -150,31 +246,32 @@ tests/                124 条断言
 ## 已知边界
 
 | # | 边界 | 说明 |
-|--:|:--|:--|
-| 1 | ProDiag 的 FB/DB 内容不检查 | 只查绑定关系；且 24 个 ProDiag 块因 TIA 语言限制**导不出** |
-| 2 | 未解析条件 16 / 9 928（0.16%） | 均为并行分支（`OpenCon`）结构，已显式标记而非静默 |
-| 3 | HMI 画面未纳入 | 无 HMI 解析能力，属独立工作量 |
-| 4 | 组合逻辑的工艺合理性 | 语义级，仍需人工评审 |
-
-详见 [整理-文件清单与冲突清单.md](整理-文件清单与冲突清单.md) 与 [AGENTS.md](AGENTS.md) 的 29 条实测坑。
+|---|---|---|
+| 1 | **FOB 可能导不出** | TIA 对 `FOB_Rtg1 50ms` 可能直接拒绝导出；项目可用 `fob_check=false` 关闭检查 |
+| 2 | **ProDiag 内容不检查** | 只查绑定关系；24 个 ProDiag 块因 TIA 语言限制本身导不出 |
+| 3 | **无硬件组态/HMI** | 无法验证 F-DI 1oo2、ET200SP 从站类型、HMI 变量连接、物理地址与设备铭牌对应 |
+| 4 | **解析缺口** | `CONCAT`/`S_Move`/`BLKMOV` 在部分工程已人工确认（D01 豁免）；`Add`/`Sub`/`Sf`/`Sd`/未解析条件仍可能为 `?` |
+| 5 | **Graph 只做结构校验** | 不仿真步序/时序语义 |
+| 6 | **工艺合理性** | 联锁时序、安全响应时间、机器人示教逻辑仍需人工评审 |
+| 7 | **豁免清单要复核** | `standards/confirmed_ignore.json` 的记录应随项目/标准更新，不能一劳永逸 |
 
 ---
 
 ## 文档
 
 | 文档 | 内容 |
-|:--|:--|
-| [AGENTS.md](AGENTS.md) | 开发契约：6 条硬规则、IR 契约、29 条实测坑、任务表 |
-| [检查报告-静态规则总报告.md](检查报告-静态规则总报告.md) | 一次完整检查的结论与证据 |
-| [检查报告-安全类规则.md](检查报告-安全类规则.md) | A01–A08 安全类规则专项结论（含 PLC13 真发现） |
-| [导出-安全程序静态规则.md](导出-安全程序静态规则.md) | 安全类规则规格、管脚常量与不覆盖清单 |
-| [标准拆解-PLC重点逻辑规范V1.3.md](标准拆解-PLC重点逻辑规范V1.3.md) | 标准条文 → 可判定规则的 A/B/C/D 分流方法 |
-| [开发说明-模块实现规格.md](开发说明-模块实现规格.md) | 模块级实现规格 |
-| [交付说明.md](交付说明.md) | 包内容导览 |
+|---|---|
+| [`AGENTS.md`](AGENTS.md) | 开发契约：只读、零依赖、IR、29 条实测坑、任务表 |
+| [`rules.md`](rules.md) | 规则清单（自动生成） |
+| [`需求池.md`](需求池.md) | 阶段 C：工艺信息采集 UI、安全区相邻关系等 |
+| [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md) | 模块级实现规格 |
+| [`标准拆解-PLC重点逻辑规范V1.3.md`](标准拆解-PLC重点逻辑规范V1.3.md) | 标准条文 → 可判定规则的 A/B/C/D 分流 |
+| [`交付说明.md`](交付说明.md) | 包内容导览 |
 
 ---
 
 ## 许可
 
 代码采用 [MIT](LICENSE)。
+
 文档中引用的行业标准条款仅用于技术说明，**版权归原标准发布方**；如需按其编写企业规则，请以正式标准文本为准。
