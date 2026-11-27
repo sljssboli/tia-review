@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1–B5 已完成**，已落地规则 **33 条**（`R01–R12`（R13 未使用）、`R14/R15`、`A01–A13`、`C01–C02`、`D01`、`G01`、`N01–N02`），**16 类可开关**，**36 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）。
+> 当前状态：**阶段 A、B1–B6 已完成**，已落地规则 **34 条**（`R01–R12`（R13 未使用）、`R14/R15`、`A01–A13`、`C01–C03`、`D01`、`G01`、`N01–N02`），**16 类可开关**，**39 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -110,7 +110,7 @@ python -m tia_review report --model model --out rpt
 ```
 
 > **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/tags.py`、`parse/aml.py`、`report/checklist.py`。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
-> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`。
+> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，确认前为空）。
 
 **命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
 
@@ -470,6 +470,8 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | 30 | Call 输出参数丢失（`#FB(outReset := ?)`），目标变量“从未被写” | 输出参数连线方向是 `PIN → IdentCon`（与输入相反），只查 `sources` 查不到 | 输出参数用 `write_target()`，输入用 `pin_text()`；新增单测 |
 | 31 | `Rs` 块渲染成 `IF ? AND NOT (?)` | 实测 `Rs` 的置位脚是 `s1`、复位脚是 `r`；旧代码按 `s/r1` 取 | 兼容 `s1/r`；新增单测 |
 | 32 | 把 `opmodeNo := TRUE` / `numberPanelHmi := TRUE` 误报为类型错误 | SICAR 首实例常用 BOOL 常量，`TRUE` 与 `1` 等价、`FALSE` 与 `0` 等价 | 数值比较前归一 `TRUE/FALSE → 1/0`；只有非 0/1 才报 |
+| 33 | Graph 403 步全部“无动作”，G02/G03 无法判定 | 动作文本在 `Token/@Text` 属性上，`xmlio.text()` 读元素文本恒为空；`SvCoil/IlCoil` 只接电源轨时也被静默丢弃 | 改读 `@Text`；无写目标的 `TrCoil/SvCoil/IlCoil` 统一落成条件语句（`render(expr)`，实测为 `TRUE`） |
+| 34 | C03 若按“接口无默认值”自动判必填脚，会报 200+ 误报 | SICAR 大量 `cfg*` 可选输入没有默认值（`LSicar_PartPresent2S_PrD.cfgWarn` 在 211/211 调用点未接），接口默认值 ≠ 必填 | 必填脚只能来自 `standards/call_pins.json` 白名单（由口径确认单确认）；白名单为空时只出 info，不判违规 |
 
 ---
 
@@ -494,11 +496,12 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | A5 | SCL | `parse/scl.py`、`blocks.py` | ✅ **8/8 个 SCL 块全部出源码**（150 条语句）；✅ 无 `SOURCE_NOT_EXPORTED` —— 原先预期的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（ProDiag，**文件根本不存在**），不是解析缺陷 |
 | A6 | CLI + 报告 + 回归 | `cli.py`、`project.py`、`report/parsereport.py`、`verify.py`、`goldens/parse_baseline.json` | ✅ `parse/report/verify` 三命令打通；✅ 产物 `model/{project.json,blocks.jsonl,parse-report.json}` + `rpt/coverage.md`；✅ **两跑逐字节一致**（hash 相同）；✅ `verify` 基线一致 exit 0 |
 | A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
-| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **33** 条 enabled） |
+| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **34** 条 enabled） |
 | **B2** | **安全类静态规则**（A01–A08） | `rules/impl/A01…A08_*.py`、`rules/safety_util.py`、`parse/lad.py`(facts)、`standards/safety_{zones,numbers,framework,chain,pins,out}.json` | ✅ 8 条规则全部 enabled，新增 44 条断言；✅ 解析层把 ESTOP1/SFDOOR/MUT_P 引脚图落入 `Network.facts["part_pins"]`（规则不碰 XML）；✅ V17/V19/PLC13 三工程回归：RF 工程 0 违规，PLC13 发现 3 个 `MUT_P.QBAD_MUT` 未接线；✅ `verify` 基线更新并一致 |
 | **B3** | **规则分类开关**（16 类，降噪） | `rules/categories.py`、`standards/categories.json`、`rules/base.py`(`category`)、`rules/registry.py`、`cli.py`(`--category`/`--exclude-category`/`--list-categories`)、`scaffold.py` | ✅ 33 条规则全部归入 16 类之一；✅ 支持中文类名与英文 alias、逗号/重复传参；✅ include/exclude 组合生效；✅ 0 条规则的分类仍出现在列表中；✅ 36 个测试文件全绿 |
 | **B4** | **2026-11-28 扩展**（安全/模式/用户程序/PNPN/豁免） | `rules/impl/A09…A12_*.py`、`C01_*.py`、`D01_*.py`、`N01_*.py`、`R15_*.py`；`standards/{reserved_devices,safety_summary,safety_naming,safety_debug,opmode_config,user_program,pn_coupler,confirmed_ignore}.json`；`parse/lad.py` | ✅ 新增 8 条规则（A09–A12/C01/D01/N01/R15），总数 **29**；✅ 修复 LAD 星形连线 / Call 输出 / Rs 引脚 3 个解析缺陷；✅ 32 个测试文件全绿、`verify` exit 0；✅ D01 豁免清单可审计；✅ 真实工程 RF-PLC19 出报告 |
 | **B5** | **A 类前 6 项**（评审表 18/26/44/45/54/61） | `rules/impl/A13_robot_safety_outputs.py`、`N02_block_naming.py`、`C02_robot_service.py`、`G01_graph_call.py`；`R10_finish_instruction.py`（补 44）；`standards/{robot_safety_outputs,user_program_naming,robot_service,graph_call}.json` | ✅ 新增 A13/C02/G01/N02，R10 增补 44，总数 **33**；✅ RF-PLC19：8 台机器人安全输出成对、10 个站名、8 台机器人服务调用、10 个 Graph 调用均通过；✅ 36 个测试文件全绿、`verify` exit 0 |
+| **B6** | **P0-1 C03**（评审表 21/43） | `rules/impl/C03_call_pins.py`、`standards/call_pins.json`、`parse/graph.py`、`parse/lad.py` | ✅ 新增 C03，总数 **34**；✅ RF-PLC19：主 OB 调完 10 个站 Main；必填脚白名单为空时只出 info；✅ 契约外修复 Graph `Token/@Text` 与 SvCoil/IlCoil 条件（此前 403 步全“无动作”）；✅ 39 个测试文件全绿、`verify` exit 0 |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。

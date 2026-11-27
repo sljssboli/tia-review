@@ -17,6 +17,7 @@
 | A13 | 安全程序 | 机器人急停/安全门安全输出必须成对且已赋值 | error | 26 | enabled | lead | lad |
 | C01 | 程序块调用 | 用户程序站结构：Main 调用本组全部块、无孤儿块、编号对应 | error | 18 | enabled | lead | lad |
 | C02 | 机器人程序 | 机器人块必须调用机器人服务程序 | warn | 54 | enabled | lead | lad |
+| C03 | 程序块调用 | OB / 站 Main 调用完整；被调块必填管脚已连接 | info | 21/43 | enabled | lead | lad |
 | D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn | 61 | enabled | lead | lad |
 | G01 | Graph程序 | Graph 块必须被调用且关键管脚已连接 | error | 61 | enabled | lead | graph,lad |
 | N01 | 模式区配置 | 模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性 | error | 31 | enabled | lead | lad |
