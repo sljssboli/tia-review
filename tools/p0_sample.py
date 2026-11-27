@@ -757,8 +757,17 @@ def sheet5(blocks, stats, export_root: Path, fp: str, index, idx_warns) -> tuple
                                  short(p["default"], 40) or "（无）"])
     if not candidate:
         warns.append("_SICAR_Types_PLC 下未找到驱动器/输送候选 FB（取样检索式见标准差集）")
-    if not any(r[1] or r[2] for r in search_rows):
-        warns.append("按 61B/07B/滑撬/滚床检索命中 0 —— 本工程 66/70/75 无现场对象")
+    # 现场对象只算工程块（库块 `_SICAR_Types_PLC` 是可复用候选，不算对象）
+    project_blocks = [b for b in blocks if not (b.group_path or "").startswith("_SICAR_Types_PLC")]
+    drive_objects = [b.name for b in project_blocks
+                     if re.search(r"61B|07B", b.name or "", re.I)]
+    convey_objects = [b.name for b in project_blocks
+                      if any(t in (b.name or "") or t in (b.group_path or "")
+                             for t in ("Sled", "Skid", "Roller", "Conveyor", "滑撬", "滚床", "输送"))]
+    if not drive_objects:
+        warns.append("61B/07B 驱动器对象 = 0：66/70 只能 fixture + 第二工程验收")
+    if not convey_objects:
+        warns.append("滑撬/滚床/输送对象 = 0：75 只能 fixture + 第二工程验收")
 
     siblings = sorted(p.name for p in REPO_ROOT.parent.glob("导出-*") if p.is_dir())
     q = questions([
@@ -775,8 +784,14 @@ def sheet5(blocks, stats, export_root: Path, fp: str, index, idx_warns) -> tuple
         head("口径确认单 P0-5：驱动器与输送管脚", "66、70、75", "C04、C05",
              _proj, stats, export_root, fp),
         q,
-        "## 1. 0 对象证据（本工程）\n",
-        "按块名/组名/被调块名检索；命中 0 表示本工程没有 61B/07B 驱动器与滑撬/滚床/输送对象。\n", t1,
+        "## 1. 对象计数与 0 对象证据（本工程）\n",
+        md_table(["对象", "数量", "口径"], [
+            ["61B/07B 驱动器块", len(drive_objects), "按块名（排除 _SICAR_Types_PLC 库块）"],
+            ["滑撬/滚床/输送块", len(convey_objects), "按块名/组名（同上）"],
+            ["可复用候选 FB", len(candidate), "库块接口，不是 61B/07B 标准"],
+            ["匹配到 0 个对象的项", (1 if not drive_objects else 0) + (1 if not convey_objects else 0), "规则必须输出 warning，不得显示“通过”"],
+        ]),
+        "\n按块名/组名/被调块名检索；命中 0 表示本工程没有 61B/07B 驱动器与滑撬/滚床/输送对象。\n", t1,
         "\n## 2. 可复用候选 FB（接口现状，**不是** 61B/07B 标准）\n", t2,
         "\n## 3. 候选 FB 的顶层管脚（供管脚表草案）\n", t3,
         "\n## 4. 数据缺口与验收约束\n",
