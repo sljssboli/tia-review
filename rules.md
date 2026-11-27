@@ -15,6 +15,7 @@
 | A11 | 安全程序 | 安全系统块实例名、DB 成员名、诊断成员名必须对应 | warn | 22 | enabled | lead | lad |
 | A12 | 安全程序 | 安全程序内不得引用通用调试/屏蔽位 | warn | 61 | enabled | lead | lad |
 | C01 | 程序块调用 | 用户程序站结构：Main 调用本组全部块、无孤儿块、编号对应 | error | 18 | enabled | lead | lad |
+| D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn | 61 | enabled | lead | lad |
 | N01 | 模式区配置 | 模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性 | error | 31 | enabled | lead | lad |
 | R01 | 断电保持 | 工位 MainDB 的完成记忆保持信号（Station / Robot）必须勾选断电保持 | error | 65 | enabled | lead | db |
 | R02 | 断电保持 | Graph 背景 DB 除 7 项白名单外必须勾选断电保持 | error | 61/65 | enabled | lead | db |

@@ -91,6 +91,11 @@
       "author": "lead",
       "status": "enabled"
     },
+    "D01": {
+      "title": "已人工确认无需检查项（豁免清单）",
+      "author": "lead",
+      "status": "enabled"
+    },
     "A01": {
       "title": "安全区编号必须从 01 开始连续，数量不超过模板上限",
       "author": "lead",
@@ -159,6 +164,6 @@
     "C": "C02",
     "T": "T01",
     "A": "A13",
-    "D": "D01"
+    "D": "D02"
   }
 }

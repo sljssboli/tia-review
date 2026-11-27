@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "id": "D01",
+  "title": "已人工确认无需检查项（豁免清单）",
+  "category": "调试与屏蔽",
+  "checkpoints": [61],
+  "basis": "人工确认记录：BLKMOV 无需检查；CONCAT/S_Move 为故障报警/诊断文本，无需检查。豁免不是静默：D01 逐项输出确认依据与数量；未列入清单的未支持元件仍报警告。",
+  "note": "2026-11-28 用户确认：① BLKMOV 已在 TIA 中人工检查，无需再查；② CONCAT/S_Move 用于故障报警/诊断名拼接，无需检查。Graph marker 属设计内（语句在 Block.graph）。",
+  "scope": "05.UserProgram",
+  "items": [
+    {
+      "key": "diag_alarm_text",
+      "name": "故障报警/诊断文本拼接（CONCAT/S_Move）",
+      "elements": ["CONCAT", "S_Move"],
+      "confirmed": "2026-11-28 用户",
+      "reason": "用于 #plantIdentifier / 报警文本拼接，不影响联锁、安全、启停逻辑"
+    },
+    {
+      "key": "blkmov_mapping",
+      "name": "BLKMOV 位映射/数组复制",
+      "elements": ["BLKMOV"],
+      "confirmed": "2026-11-28 用户",
+      "reason": "已在 TIA 中人工检查 Auto CTRL 位映射与 PN 交换数组，确认无需静态检查"
+    },
+    {
+      "key": "graph_marker",
+      "name": "Graph 语句标记",
+      "elements": ["(graph-parser-not-implemented)"],
+      "confirmed": "设计内",
+      "reason": "Graph 语句已解析到 Block.graph（步/转换/分支/边），不是解析缺口"
+    }
+  ]
+}
