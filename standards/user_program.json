@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "C01",
+  "title": "用户程序站结构：Main 必须调用本组全部块、无孤儿块、编号与名称前缀对应",
+  "category": "程序块调用",
+  "checkpoints": [18],
+  "basis": "SICAR 用户程序结构：每个 OPMode 站有 00.Main / 01.Diag / 02.Status / 90.UserDefine；Main 调用本组全部功能块；块号 = 站基号 + 名称前缀",
+  "note": "共享块（如 LQrcar_TecUnits_Site_Switch）可能被同一 Main 调用多次，不算缺失；跨组调用不算本组缺失。",
+  "root": "05.UserProgram",
+  "main_prefix": "00.",
+  "main_suffix": "_Main",
+  "required": {
+    "00": "_Main",
+    "01": "_Diag",
+    "02": "_Status",
+    "90": "_UserDefine"
+  }
+}
