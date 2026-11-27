@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "C02",
+  "title": "机器人块必须调用机器人服务程序",
+  "category": "机器人程序",
+  "checkpoints": [54],
+  "basis": "评审表 54：机器人服务程序的调用按工位进行区域划分",
+  "note": "只看 05.UserProgram 下 50–52 机器人块是否调用 `*RobotServe*`；服务块内部的区域参数由工艺配置决定，不在本规则内。",
+  "root": "05.UserProgram",
+  "robot_block_regex": "^(?:5[0-9])\\.\\+?(.+)$",
+  "robot_token_regex": "^(RF\\d+)(?:_R\\d+)?_(R\\d+)$",
+  "service_callee_regex": "(?i)robotserve"
+}

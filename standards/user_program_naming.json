@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "N02",
+  "title": "用户程序块名必须含本站/设备标识",
+  "category": "命名与结构",
+  "checkpoints": [18, 45],
+  "basis": "评审表 18：UserProgram 组中块名称按工位和设备名称细分；评审表 45：阀岛程序必须改成本工位名称",
+  "note": "站标识从 `00.*_Main` 提取，例如 `00.+RF030_R1_Main` → `RF030_R1`；Main 自身也按该标识检查。",
+  "root": "05.UserProgram",
+  "main_prefix": "00.",
+  "main_suffix": "_Main",
+  "valve_prefixes": ["30."]
+}

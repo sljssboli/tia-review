@@ -34,6 +34,7 @@ def test_metadata_complete():
     r = R10FinishInstruction()
     assert r.id == "R10"
     assert "lad" in r.requires and r.basis
+    assert 44 in r.checkpoints and 65 in r.checkpoints
 
 
 def test_ok_when_only_set_reset():

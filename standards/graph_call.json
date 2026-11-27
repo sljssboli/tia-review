@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "G01",
+  "title": "Graph 块必须被调用且关键管脚已连接",
+  "category": "Graph程序",
+  "checkpoints": [61],
+  "basis": "评审表 61：Graph 块调用完整、调用块外部管脚填写完善",
+  "note": "必填管脚按 SICAR Graph 调用模板；ACK_EF、学习阈值、externalAlarm 为可选，不在此列。",
+  "root": "05.UserProgram",
+  "language": "GRAPH",
+  "mandatory_inputs": ["INIT_SQ", "SW_MAN", "S_SEL", "S_SELOK", "S_ON", "S_OFF", "EN_LMODE", "opmode"],
+  "mandatory_outputs": ["ERR_FLT", "LMODE_ENABLED"],
+  "mandatory_inout": ["graph", "InterfaceHmi"]
+}

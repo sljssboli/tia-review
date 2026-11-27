@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "A13",
+  "title": "机器人急停/安全门安全输出必须成对且已赋值",
+  "category": "安全程序",
+  "checkpoints": [26],
+  "basis": "评审表 26：PLC 给线体以及机器人的急停安全输出必须填写；SICAR 机器人安全输出命名 `<Robot>_ESTOP_OutPut` / `<Robot>_SafetyDoor_OutPut`",
+  "note": "机器人块来自 05.UserProgram 的 50–52 块；站号可能带 `_R1`，输出名不带，例如 `50.+RF030_R1_R01` 对应 `RF030_R01_ESTOP_OutPut`。",
+  "root": "05.UserProgram",
+  "robot_block_regex": "^(?:5[0-9])\\.\\+?(.+)$",
+  "robot_token_regex": "^(RF\\d+)(?:_R\\d+)?_(R\\d+)$",
+  "estop_suffix": "_ESTOP_OutPut",
+  "door_suffix": "_SafetyDoor_OutPut",
+  "output_target_regex": "(?i)^(.+?)(_ESTOP_OutPut|_SafetyDoor_OutPut)$"
+}

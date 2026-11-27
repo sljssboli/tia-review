@@ -155,15 +155,35 @@
       "title": "安全程序内不得引用通用调试/屏蔽位",
       "author": "lead",
       "status": "enabled"
+    },
+    "A13": {
+      "title": "机器人急停/安全门安全输出必须成对且已赋值",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "N02": {
+      "title": "用户程序块名必须含本站/设备标识",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "C02": {
+      "title": "机器人块必须调用机器人服务程序",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "G01": {
+      "title": "Graph 块必须被调用且关键管脚已连接",
+      "author": "lead",
+      "status": "enabled"
     }
   },
   "next_free": {
     "R": "R16",
-    "N": "N02",
-    "G": "G01",
-    "C": "C02",
+    "N": "N03",
+    "G": "G02",
+    "C": "C03",
     "T": "T01",
-    "A": "A13",
+    "A": "A14",
     "D": "D02"
   }
 }

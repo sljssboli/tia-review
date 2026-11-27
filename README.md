@@ -1,4 +1,4 @@
-# tia-review
+﻿# tia-review
 
 > **TIA Portal 工程静态检查工具**：把 PLC 工程只读导出为 SimaticML XML，离线解析成 IR，再用可插拔规则做合规检查。
 >
@@ -10,9 +10,9 @@
 
 | 项 | 数值 |
 |---|---|
-| 规则 | **29 条**（`A01–A12`、`C01`、`D01`、`N01`、`R01–R12`（R13 未使用）、`R14`、`R15`） |
+| 规则 | **33 条**（`A01–A13`、`C01–C02`、`D01`、`G01`、`N01–N02`、`R01–R12`（R13 未使用）、`R14`、`R15`） |
 | 规则分类 | **16 类**，支持 include / exclude 开关 |
-| 测试 | **32 个测试文件**，全部通过 |
+| 测试 | **36 个测试文件**，全部通过 |
 | 依赖 | **零第三方依赖**（仅 Python 标准库） |
 | 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
 | 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
@@ -129,7 +129,7 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 
 ---
 
-## 规则清单（29 条）
+## 规则清单（33 条）
 
 | ID | 分类 | 规则 | 级别 |
 |---|---|---|---|
@@ -145,9 +145,13 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | A10 | 安全程序 | 汇总覆盖本区全部设备，安全电输出必须用 `powerOn01` | error |
 | A11 | 安全程序 | 实例名 / DB 成员 / 诊断成员对应 | warn |
 | A12 | 安全程序 | 安全程序内不得引用通用调试/屏蔽位 | warn |
+| A13 | 安全程序 | 机器人急停/安全门安全输出必须成对且已赋值 | error |
 | C01 | 程序块调用 | 用户程序站结构：Main 调完本组块、无孤儿、编号对应 | error |
+| C02 | 机器人程序 | 机器人块必须调用机器人服务程序 | warn |
 | D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn |
+| G01 | Graph程序 | Graph 块必须被调用且关键管脚已连接 | error |
 | N01 | 模式区配置 | 模式号/面板映射/安全映射/DryRun 互锁一致 | error |
+| N02 | 命名与结构 | 用户程序块名必须含本站/设备标识 | error |
 | R01 | 断电保持 | 工位 MainDB 完成记忆保持信号必须断电保持 | error |
 | R02 | 断电保持 | Graph 背景 DB 除白名单外必须断电保持 | error |
 | R03 | 报警与 ProDiag | 阀岛/机器人实例必须绑定对应 ProDiag | error |
@@ -186,7 +190,7 @@ python -m tia_review check --in C:\tx\run1 --out rpt --exclude-category retentio
 ## 写一条新规则
 
 ```powershell
-python -m tia_review newrule A13 --title "规则一句话" --checkpoint 65 `
+python -m tia_review newrule A14 --title "规则一句话" --checkpoint 65 `
     --level warn --basis "标准条款" --author 你的名字
 ```
 
@@ -236,7 +240,7 @@ src/tia_review/
 
 standards/              规则常量（块号、管脚、分类、豁免清单、PN/PN 规则）
 tools/                  只读导出脚本（PowerShell 5.1）
-tests/                  32 个测试文件（规则正反例 + LAD 连线 + 分类）
+tests/                  36 个测试文件（规则正反例 + LAD 连线 + 分类）
 goldens/                解析基线
 需求池.md               阶段 C 需求（工艺信息采集 UI / 安全区相邻关系）
 ```
@@ -261,7 +265,7 @@ goldens/                解析基线
 
 | 文档 | 内容 |
 |---|---|
-| [`AGENTS.md`](AGENTS.md) | 开发契约：只读、零依赖、IR、29 条实测坑、任务表 |
+| [`AGENTS.md`](AGENTS.md) | 开发契约：只读、零依赖、IR、32 条实测坑、任务表 |
 | [`rules.md`](rules.md) | 规则清单（自动生成） |
 | [`需求池.md`](需求池.md) | 阶段 C：工艺信息采集 UI、安全区相邻关系等 |
 | [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md) | 模块级实现规格 |
@@ -275,3 +279,4 @@ goldens/                解析基线
 代码采用 [MIT](LICENSE)。
 
 文档中引用的行业标准条款仅用于技术说明，**版权归原标准发布方**；如需按其编写企业规则，请以正式标准文本为准。
+

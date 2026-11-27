@@ -22,7 +22,7 @@ class R10FinishInstruction(Rule):
     id = "R10"
     title = "完工信号必须使用置位/复位指令，且不得与普通线圈混用"
     level = "error"
-    checkpoints = [65]
+    checkpoints = [44, 65]
     basis = "Q/ME/BD—GZ013 V1.3 §6.1.2：Job_Finish 信号使用置复位指令"
     author = "lead"
     status = "enabled"
