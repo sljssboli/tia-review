@@ -3,16 +3,17 @@
 QRSICAR 的模式区配置是“模板壳 + 人工填表”，最容易出错的是编号/面板/安全区/
 DryRun 互锁的对应关系。本规则检查：
 
-  1. 模式号：`LSicar_Opmode` 的 `opmodeNo` 必须是数字且等于 `structOpmode` 的下标；
+  1. 模式号：`LSicar_Opmode` 的 `opmodeNo` 必须等于 `structOpmode` 的下标；
+     `TRUE`/`FALSE` 与 `1`/`0` 等价（SICAR 首实例常用 BOOL 常量）；
   2. 面板号：`LQrcar_PanelHmiExt` 的 `numberPanelHmi` 必须等于 `panelHmi[N]` 的 N，
      且所有面板号唯一；
   3. 启动按钮：`startButtonOpmode[N]` 引用的面板集合应等于该模式 `1st..16thPanel`
-     的非零面板集合（不一致只报 warn，可能是“只在部分面板可启动”的刻意设计）；
+     的非零面板集合（不一致只报 warn；该位在 PLC 代码中可能只写不读，需按 HMI/工艺确认）；
   4. 安全映射：面板的 `estopButton` 必须指向该急停实例所在的安全区；
      非 false 的 `allPermOk` 也必须指向同一安全区；
   5. 报警/警告：`plantIdentifier` 与模式号一致，文本列表项按 100+m / 150+m 连续；
-  6. DryRun：同一个 `*DryRunInterlock` 被多个网络赋值时，后续网络第一句必须自引用，
-     否则前序传感器结果会被覆盖。
+  6. DryRun：同一个 `*DryRunInterlock` 被多个网络赋值时，可选检查后续网络是否自引用
+     （`check_dryrun_overwrite`，默认关闭；VU01/VU02 互为备用时最后一段覆盖是有意的）。
 """
 
 from __future__ import annotations
@@ -72,10 +73,7 @@ class N01OpmodeConfig(Rule):
                 bname, f"模式编号不连续：{nums}；缺少 {miss}", level="warn"))
         for m, info in sorted(modes.items()):
             raw = info["opmodeNo"]
-            try:
-                val = int(raw)
-            except ValueError:
-                val = None
+            val = self._num(raw)
             if val != m:
                 out.append(self.finding(
                     bname, f"模式 {m:02d} 的 opmodeNo 写成 `{raw}`（应为 {m}）",
@@ -164,8 +162,13 @@ class N01OpmodeConfig(Rule):
             bname, f"报警文本项 {len(alarm_items)} 个、警告文本项 {len(warn_items)} 个",
             level="info"))
 
-        # 6. DryRun 覆盖
-        out.extend(self._dryrun(stmts, dry_key, bname))
+        # 6. DryRun 覆盖（项目口径可关闭：VU01/VU02 可能互为备用，最后一段有意覆盖）
+        if cfg.get("check_dryrun_overwrite", True):
+            out.extend(self._dryrun(stmts, dry_key, bname))
+        else:
+            out.append(self.finding(
+                bname, "DryRun 覆盖检查按项目口径关闭（standards/opmode_config.json）",
+                level="info"))
 
         return out
 
@@ -196,8 +199,7 @@ class N01OpmodeConfig(Rule):
                 return {int(x) for x in re.findall(r"panelHmi\[(\d+)\]", m.group(1))}
         return None
 
-    @staticmethod
-    def _panels(stmts, panel_fb):
+    def _panels(self, stmts, panel_fb):
         panels, err = [], ""
         for net, st in stmts:
             if not st.startswith(f"{panel_fb}("):
@@ -210,13 +212,24 @@ class N01OpmodeConfig(Rule):
                 err = "面板调用缺少 numberPanelHmi/structPanelHmi/estopButton"
                 continue
             raw = no.group(1).strip()
-            try:
-                num = int(raw)
-            except ValueError:
-                num = raw
-            panels.append({"net": net, "number": num, "struct": int(sm.group(1)),
+            num = self._num(raw)
+            panels.append({"net": net, "number": num if num is not None else raw,
+                           "struct": int(sm.group(1)),
                            "estop": es.group(1), "allPermOk": ap.group(1) if ap else "false"})
         return panels, err
+
+    @staticmethod
+    def _num(raw):
+        """TRUE/FALSE 与 1/0 等价（SICAR 模板首实例常用 BOOL 常量）。"""
+        s = str(raw).strip().upper()
+        if s == "TRUE":
+            return 1
+        if s == "FALSE":
+            return 0
+        try:
+            return int(s)
+        except ValueError:
+            return None
 
     @staticmethod
     def _estop_zones(ctx):

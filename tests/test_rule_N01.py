@@ -66,13 +66,13 @@ def test_ok():
     assert any("识别模式 1 个" in x.message for x in f)
 
 
-def test_opmode_no_true_warn():
+def test_true_equals_one_ok():
     f = _run(fb_no="TRUE")
-    assert any(x.level == "warn" and "opmodeNo" in x.message for x in f)
+    assert not any(x.level == "warn" and "opmodeNo" in x.message for x in f)
 
 
 def test_panel_number_mismatch_warn():
-    f = _run(panel_no="TRUE")
+    f = _run(panel_no="2")
     assert any(x.level == "warn" and "面板号与结构下标" in x.message for x in f)
 
 
