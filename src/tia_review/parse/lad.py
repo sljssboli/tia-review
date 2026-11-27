@@ -390,11 +390,14 @@ def parse_network(flg_elem) -> Network:
         if nm in ("Coil", "SCoil", "RCoil", "SvCoil", "IlCoil", "PBox", "TrCoil"):
             target = net.write_target(uid)
             if not target:
-                # GRAPH 的转换线圈不写变量：把条件单独成行，供 graph._cond 提取
-                if nm == "TrCoil":
+                # GRAPH 的转换/监控/互锁线圈不写变量：把条件单独成行，供 graph._cond 提取。
+                # SvCoil/IlCoil 实测只接电源轨 → 条件渲染为 TRUE，正是 G03 要判的“恒 TRUE”。
+                if nm in ("TrCoil", "SvCoil", "IlCoil"):
                     e0 = net.expr(uid, "in")
                     leaves(e0, read_acc)
-                    out.statements.append(f"TRANSITION_COND := {render(e0)};")
+                    tag = {"TrCoil": "TRANSITION_COND", "SvCoil": "SUPERVISION_COND",
+                           "IlCoil": "INTERLOCK_COND"}[nm]
+                    out.statements.append(f"{tag} := {render(e0)};")
                 continue
             e = net.expr(uid, "in")
             leaves(e, read_acc)

@@ -48,11 +48,13 @@ def _cond(flg_elem) -> Optional[str]:
 
 
 def _actions(step_elem) -> list[GAction]:
-    acts = next(iter(xmlio.children(next(iter(xmlio.children(step_elem, "Actions")), None), "Action")), None)
+    # 坑：动作文本在 `Token/@Text` 属性上，不是元素文本（`xmlio.text` 会读成空，
+    # 导致 403 步全部“无动作”，G02/G03 无从判定）。断言见 tests/test_graph_actions.py。
     out: list[GAction] = []
-    for a in xmlio.children(next(iter(xmlio.children(step_elem, "Actions")), None), "Action"):
-        toks = [xmlio.text(t) for t in xmlio.children(a, "Token")]
-        text = "".join(t for t in toks if t).strip()
+    acts = next(iter(xmlio.children(step_elem, "Actions")), None)
+    for a in xmlio.children(acts, "Action"):
+        toks = [xmlio.attr(t, "Text") or "" for t in xmlio.children(a, "Token")]
+        text = "".join(toks).strip()
         if not text:
             continue
         q = xmlio.attr(a, "Qualifier", "") or ""
