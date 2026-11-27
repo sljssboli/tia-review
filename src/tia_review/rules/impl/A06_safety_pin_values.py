@@ -54,6 +54,7 @@ class A06SafetyPinValues(Rule):
     basis = "《02.SafeOB 安全程序解析》A09：ESTOP1.ACK_NEC / SFDOOR.OPEN_NEC / MUT_P.ENABLE/STOP/DISCTIM 的标准取值"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

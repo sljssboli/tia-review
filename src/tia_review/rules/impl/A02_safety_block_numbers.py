@@ -24,6 +24,7 @@ class A02SafetyBlockNumbers(Rule):
     basis = "《02.SafeOB 安全程序解析》A20：SafetyZoneNN 的 _Call/_In/_Out 编号应为 1NN00/1NN01/1NN02"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

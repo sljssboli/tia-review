@@ -26,6 +26,7 @@ class R09SafetyPowerCut(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 §8.12-要求1（安全信号须串入安全24V）与要求3（不允许延时接通）"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

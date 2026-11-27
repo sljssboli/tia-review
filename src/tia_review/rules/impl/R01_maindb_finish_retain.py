@@ -22,6 +22,7 @@ class R01MainDbFinishRetain(Rule):
     basis = "断电保持勾选清单 DB1800 段：Robot（机器人工完信号）、Station 为勾选项"
     author = "lead"
     status = "enabled"
+    category = "断电保持"
     requires = ("db",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

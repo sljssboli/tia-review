@@ -28,6 +28,7 @@ class R06FinishEdge(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 §8.7-1（按业主确认：仅机器人相关完工信号必须有上升沿）"
     author = "lead"
     status = "enabled"
+    category = "机器人程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

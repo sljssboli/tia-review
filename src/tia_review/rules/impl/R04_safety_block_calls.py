@@ -26,6 +26,7 @@ class R04SafetyBlockCalls(Rule):
     basis = "Q/ME/BD—GZ013 V1.3：4.1.1 急停→ESTOP1；4.2.1 光栅→MUT_P；4.3.1/4.4.1 扫描仪与安全门→SFDOOR"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

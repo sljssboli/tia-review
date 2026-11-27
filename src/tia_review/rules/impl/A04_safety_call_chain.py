@@ -28,6 +28,7 @@ class A04SafetyCallChain(Rule):
     basis = "《02.SafeOB 安全程序解析》A15/A16/A18：_Call→_In/_Out、SafetyMain_Rtg1→各 _Call、FOB→SafetyMain_Rtg1"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

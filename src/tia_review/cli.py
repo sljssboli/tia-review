@@ -170,12 +170,38 @@ def _load_standard() -> dict:
 
 def cmd_check(args: argparse.Namespace) -> int:
     from .parse import dbview
+    from .rules import categories as cats
     from .rules import registry as rule_registry
     from .rules.base import RuleContext
+
+    if getattr(args, "list_categories", False):
+        rules_all = rule_registry.discover()
+        counts: dict[str, int] = {}
+        enabled: dict[str, int] = {}
+        for r in rules_all:
+            counts[r.category] = counts.get(r.category, 0) + 1
+            if r.status == "enabled":
+                enabled[r.category] = enabled.get(r.category, 0) + 1
+        print("| 分类 | alias | 规则数 | enabled | 说明 |")
+        print("|---|---|---:|---:|---|")
+        for d in cats.definitions():
+            name = d["name"]
+            print(f"| {name} | {d.get('alias', '')} | {counts.get(name, 0)} | "
+                  f"{enabled.get(name, 0)} | {d.get('description', '')} |")
+        return EXIT_OK
+
+    if not args.inp or not args.out:
+        return _fail("check 需要 --in 与 --out（只看分类请用 --list-categories）", EXIT_ARGS)
 
     root = Path(args.inp)
     if not root.exists():
         return _fail(f"路径不存在: {root}", EXIT_FATAL)
+
+    include, unknown1 = cats.resolve_many(args.category)
+    exclude, unknown2 = cats.resolve_many(args.exclude_category)
+    unknown = unknown1 + unknown2
+    if unknown:
+        return _fail("未知规则分类: " + "、".join(unknown) + "；可用: " + cats.describe(), EXIT_ARGS)
 
     standard = _load_standard()
     dbs = list(dbview.iter_dbs(root))
@@ -193,10 +219,11 @@ def cmd_check(args: argparse.Namespace) -> int:
     ctx = RuleContext(standard=standard, export_root=root, dbs=dbs, blocks=blks,
                       capabilities={"db", "lad", "stl", "scl", "graph"})
     rules = rule_registry.filter_rules(
-        rule_registry.discover(), only=args.only, status=args.status, author=args.author
+        rule_registry.discover(), only=args.only, status=args.status, author=args.author,
+        categories=include, exclude_categories=exclude,
     )
     if not rules:
-        return _fail("没有可运行的规则（检查 --only/--status）", EXIT_ARGS)
+        return _fail("没有可运行的规则（检查 --only/--status/--category）", EXIT_ARGS)
 
     findings, skipped, failed = [], [], []
     for r in rules:
@@ -274,6 +301,7 @@ def _todo(task: str, name: str):
 # B1：规则脚手架与清单（新增规则只加文件，不改既有文件）
 # --------------------------------------------------------------------------
 def cmd_newrule(args: argparse.Namespace) -> int:
+    from .rules import categories as cats
     from .scaffold import FIXTURE_README, RULE_TEMPLATE, TEST_TEMPLATE, slugify
 
     rid = (args.id or "").strip()
@@ -281,6 +309,11 @@ def cmd_newrule(args: argparse.Namespace) -> int:
         return _fail("规则 ID 不能为空", EXIT_ARGS)
     if not rid[0].isalpha():
         return _fail("规则 ID 必须以字母开头（前缀见 standards/rule_ids.json）", EXIT_ARGS)
+
+    category = cats.resolve(args.category)
+    if category is None:
+        return _fail("未知规则分类: " + args.category + "；可用: " + cats.describe(), EXIT_ARGS)
+    args.category = category
 
     root = Path(__file__).resolve().parents[2]
     impl_dir = root / "src" / "tia_review" / "rules" / "impl"
@@ -296,7 +329,8 @@ def cmd_newrule(args: argparse.Namespace) -> int:
         cls = "R" + cls
     subs = (
         ("__TITLE__", args.title), ("__CLASS__", cls), ("__ID__", rid),
-        ("__LEVEL__", args.level), ("__CHECKPOINTS__", repr([int(c) for c in args.checkpoint] or [0])),
+        ("__LEVEL__", args.level), ("__CATEGORY__", args.category),
+        ("__CHECKPOINTS__", repr([int(c) for c in args.checkpoint] or [0])),
         ("__BASIS__", args.basis), ("__AUTHOR__", args.author), ("__STATUS__", args.status),
         ("__MODULE__", module),
     )
@@ -326,16 +360,24 @@ def cmd_newrule(args: argparse.Namespace) -> int:
 
 
 def cmd_rules(args: argparse.Namespace) -> int:
+    from .rules import categories as cats
     from .rules import registry as rule_registry
 
+    include, unknown1 = cats.resolve_many(getattr(args, "category", None))
+    exclude, unknown2 = cats.resolve_many(getattr(args, "exclude_category", None))
+    unknown = unknown1 + unknown2
+    if unknown:
+        return _fail("未知规则分类: " + "、".join(unknown) + "；可用: " + cats.describe(), EXIT_ARGS)
+
     rules = rule_registry.filter_rules(
-        rule_registry.discover(), only=args.only, status=args.status, author=args.author)
-    rows = ["| ID | 规则 | 级别 | 评审项 | 状态 | 作者 | 依赖 |",
-            "|---|---|---|---|---|---|---|"]
+        rule_registry.discover(), only=args.only, status=args.status, author=args.author,
+        categories=include, exclude_categories=exclude)
+    rows = ["| ID | 分类 | 规则 | 级别 | 评审项 | 状态 | 作者 | 依赖 |",
+            "|---|---|---|---|---|---|---|---|"]
     for r in rules:
-        rows.append("| {i} | {t} | {l} | {c} | {s} | {a} | {q} |".format(
-            i=r.id, t=r.title, l=r.level,
-            c="/".join(str(c) for c in r.checkpoints), s=r.status, a=r.author,
+        rows.append("| {i} | {c} | {t} | {l} | {p} | {s} | {a} | {q} |".format(
+            i=r.id, c=r.category or "未分类", t=r.title, l=r.level,
+            p="/".join(str(c) for c in r.checkpoints), s=r.status, a=r.author,
             q=",".join(r.requires) or "—"))
     md = "# 规则清单（自动生成，勿手改）\n\n" + "\n".join(rows) + "\n"
     if args.out:
@@ -360,12 +402,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_version_check)
 
     p = sub.add_parser("check", help="跑静态规则，产出复核清单（B1）")
-    p.add_argument("--in", dest="inp", required=True, help="导出目录")
-    p.add_argument("--out", dest="out", required=True, help="报告输出目录")
+    p.add_argument("--in", dest="inp", default=None, help="导出目录（--list-categories 时可省）")
+    p.add_argument("--out", dest="out", default=None, help="报告输出目录")
     p.add_argument("--only", default=None, help="只跑指定规则 ID，如 R01")
     p.add_argument("--status", default=None, choices=["draft", "review", "enabled"],
                    help="按状态过滤（默认仅 enabled）")
     p.add_argument("--author", default=None, help="按作者过滤")
+    p.add_argument("--category", action="append", default=[],
+                   help="只跑这些分类（可重复/逗号分隔，如 safety 或 安全程序）")
+    p.add_argument("--exclude-category", action="append", default=[],
+                   help="排除这些分类（可重复/逗号分隔）")
+    p.add_argument("--list-categories", action="store_true",
+                   help="列出 16 个规则分类及规则数（不跑检查）")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_check)
 
@@ -390,6 +438,8 @@ def build_parser() -> argparse.ArgumentParser:
     q = sub.add_parser("newrule", help="生成一条规则的三个文件骨架")
     q.add_argument("id", help="规则 ID，如 R03（前缀见 standards/rule_ids.json）")
     q.add_argument("--title", required=True, help="一句话说明")
+    q.add_argument("--category", default="命名与结构",
+                   help="规则分类（16 类之一，见 standards/categories.json）")
     q.add_argument("--checkpoint", nargs="*", default=[], help="评审表项号，可多个")
     q.add_argument("--level", default="warn", choices=["error", "warn", "info"])
     q.add_argument("--basis", default="待补依据", help="标准条款 / 教材页")
@@ -404,6 +454,10 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--only", default=None)
     q.add_argument("--status", default=None, choices=["draft", "review", "enabled"])
     q.add_argument("--author", default=None)
+    q.add_argument("--category", action="append", default=[],
+                   help="只看这些分类（可重复/逗号分隔）")
+    q.add_argument("--exclude-category", action="append", default=[],
+                   help="排除这些分类")
     q.set_defaults(func=cmd_rules)
 
     return ap

@@ -28,6 +28,7 @@ class A08SafetyZoneOutputs(Rule):
     basis = "《02.SafeOB 安全程序解析》A11：安全区输出块缺少安全电/安全启动输出；标准 8.12 要求1"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

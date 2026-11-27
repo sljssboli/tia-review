@@ -32,13 +32,21 @@ def filter_rules(
     only: Optional[str] = None,
     status: Optional[str] = None,
     author: Optional[str] = None,
+    categories: Optional[Iterable[str]] = None,
+    exclude_categories: Optional[Iterable[str]] = None,
 ) -> list[Rule]:
-    """only=指定 id；status=指定状态（默认仅 enabled）；author=按作者过滤。"""
+    """only=指定 id；status=状态（默认仅 enabled）；author=作者；category=按类开关。"""
+    include = set(categories or [])
+    exclude = set(exclude_categories or [])
     out = []
     for r in rules:
         if only and r.id != only:
             continue
         if author and r.author != author:
+            continue
+        if include and r.category not in include:
+            continue
+        if exclude and r.category in exclude:
             continue
         if status:
             if r.status != status:

@@ -29,6 +29,7 @@ class R07MemoryDisplay(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 §8.7（业主定义：完工信号即由 MemoryDisplay FC 写出的信号）"
     author = "lead"
     status = "enabled"
+    category = "完成信号"
     requires = ("lad",)
 
     STATION = re.compile(r"RF\d+[A-Za-z0-9_]*")

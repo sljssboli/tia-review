@@ -17,6 +17,7 @@ class __CLASS__(Rule):
     id = "__ID__"
     title = "__TITLE__"
     level = "__LEVEL__"                 # error | warn | info
+    category = "__CATEGORY__"           # 16 类之一，见 standards/categories.json
     checkpoints = __CHECKPOINTS__       # 对应评审表项号
     basis = "__BASIS__"
     author = "__AUTHOR__"

@@ -23,6 +23,7 @@ class A07SafetyInterfaceCalls(Rule):
     basis = "《02.SafeOB 安全程序解析》A19：CallInterfaceSafeToStnd / CallInterfaceStndToSafe 必须被调用"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

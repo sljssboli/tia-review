@@ -22,6 +22,7 @@ class R02GraphIdbRetain(Rule):
     basis = "断电保持勾选清单 DB1881 段：7 项未勾选，其余全部勾选"
     author = "lead"
     status = "enabled"
+    category = "断电保持"
     requires = ("db",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

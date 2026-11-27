@@ -24,6 +24,7 @@ class A05SafetyPinCompleteness(Rule):
     basis = "《02.SafeOB 安全程序解析》A05/A06/A07/A08：ESTOP1、SFDOOR、MUT_P 必填管脚与 ACK 复位管脚"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

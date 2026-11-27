@@ -26,6 +26,7 @@ class R10FinishInstruction(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 §6.1.2：Job_Finish 信号使用置复位指令"
     author = "lead"
     status = "enabled"
+    category = "完成信号"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

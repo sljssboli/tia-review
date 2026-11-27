@@ -28,6 +28,7 @@ class R08SafetyProgram(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 第 4 章：安全设备由安全程序统一采集，按安全区汇总"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

@@ -27,6 +27,7 @@ class A01SafetyZoneNumbering(Rule):
     basis = "《02.SafeOB 安全程序解析》A02/A03：安全区从 01 连续编号，教材 01~20 / 模板上限 24"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

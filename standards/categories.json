@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "note": "规则分类开关。check/rules 用 canonical 名称或 alias；--category 只跑选中类，--exclude-category 排除选中类。全部默认开启。",
+  "order": [
+    {"name": "命名与结构", "alias": "naming", "description": "块名/组名/编号规则，标准组骨架"},
+    {"name": "程序块调用", "alias": "calls", "description": "块是否被调用、孤儿块、空块、FB 背景 DB"},
+    {"name": "安全程序", "alias": "safety", "description": "00/02.SafeOB 骨架、安全区、系统块管脚、安全 24V"},
+    {"name": "机器人程序", "alias": "robot", "description": "机器人块、工艺位、工具号、干涉区、安全输出"},
+    {"name": "Graph程序", "alias": "graph", "description": "GRAPH 步/转换/分支/边与流程合法性"},
+    {"name": "输送/驱动器", "alias": "conveyor", "description": "滚床/转台/滑台、变频器、位置数量"},
+    {"name": "阀岛/气缸/传感器", "alias": "valve", "description": "电磁阀、气缸互锁、传感器报警与延时"},
+    {"name": "完成信号", "alias": "finish", "description": "Job_Finish、MemoryDisplay、置复位与上升沿"},
+    {"name": "断电保持", "alias": "retention", "description": "MainDB / Graph IDB / 车型 DB 的 Remanence"},
+    {"name": "PLC变量", "alias": "tags", "description": "变量命名、地址重复、注释、IO 区间"},
+    {"name": "硬件组态/网络", "alias": "hardware", "description": "设备 IP/掩码/网段、交换机、IO 地址"},
+    {"name": "报警与ProDiag", "alias": "alarm", "description": "ProDiag 组/监视块/实例、报警文本"},
+    {"name": "调试与屏蔽", "alias": "debug", "description": "UserDebugDB / UserDebugSafetyDB 屏蔽点"},
+    {"name": "模式区配置", "alias": "opmode", "description": "CallOpmodePanel、模式编号、面板/条件复位块"},
+    {"name": "AGV/物流接口", "alias": "agv", "description": "AGV 握手、共享区信号、料框物料号"},
+    {"name": "LineMES能源采集", "alias": "mes", "description": "能源采集链、电表实例、Energy_MS 结构"}
+  ]
+}

@@ -34,6 +34,7 @@ class R14CollisionZone(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 §5.4：同一干涉区编号只能一对一"
     author = "lead"
     status = "enabled"
+    category = "机器人程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

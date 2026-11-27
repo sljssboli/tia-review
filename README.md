@@ -4,7 +4,7 @@
 >
 > 面向焊装线 SICAR 类工程：断电保持、ProDiag 绑定、安全程序、GRAPH 流程、机器人管脚等。
 
-**当前状态**：21 条规则、114 条断言、零第三方依赖。在真实工程（TIA V19，753 个 XML、9 928 条语句、299 个 DB）上**0 错误**。
+**当前状态**：21 条规则、16 类开关、124 条断言、零第三方依赖。在真实工程（TIA V19，753 个 XML、9 928 条语句、299 个 DB）上**0 错误**。
 
 ---
 
@@ -83,6 +83,29 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 
 ---
 
+## 按类开关（降噪）
+
+16 类规则可按项目范围开/关，避免“全量跑”产生无关告警：
+
+```powershell
+# 列出 16 类及规则数
+python -m tia_review check --list-categories
+
+# 只跑安全程序（中文名或英文 alias 都行）
+python -m tia_review check --in C:\tx\run1 --out rpt --category safety
+
+# 排除断电保持 + 完成信号
+python -m tia_review check --in C:\tx\run1 --out rpt --exclude-category retention,finish
+```
+
+分类：命名与结构、程序块调用、安全程序、机器人程序、Graph程序、输送/驱动器、
+阀岛/气缸/传感器、完成信号、断电保持、PLC变量、硬件组态/网络、报警与ProDiag、
+调试与屏蔽、模式区配置、AGV/物流接口、LineMES能源采集。
+
+规则元数据用 canonical 中文名；命令行 alias 见 `standards/categories.json`。
+
+---
+
 ## 写一条新规则（多人协同）
 
 ```powershell
@@ -113,13 +136,13 @@ src/tia_review/
 ├─ ir.py              冻结的 IR 契约
 ├─ xmlio.py           命名空间无关的 XML 读取 + 版本自检
 ├─ parse/             blocks(分派) / lad / stl / scl / graph / dbview
-├─ rules/             base / registry(自动发现) / consts / safety_util / impl(21 条规则)
+├─ rules/             base / registry(自动发现) / categories(16 类) / consts / safety_util / impl(21 条规则)
 ├─ report/            覆盖率与缺口报表
 └─ cli.py             version-check / parse / report / verify / check / rules / newrule
 
-standards/            规则常量（改标准不必改代码）
+standards/            规则常量（改标准不必改代码；含 categories.json）
 tools/                只读导出脚本（PowerShell）
-tests/                114 条断言
+tests/                124 条断言
 ```
 
 ---

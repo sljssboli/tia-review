@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1 与安全类规则 B2 已完成**（A1/A3/A3.5/A4/A5/A6/A2′ + B1 + B2），已落地规则 R01–R12、R14 与 A01–A08（共 21 条）；A2 降级为 A2′，A7 取消。
+> 当前状态：**阶段 A、B1、安全类规则 B2 与分类开关 B3 已完成**，已落地规则 R01–R12、R14 与 A01–A08（共 21 条，16 类可开关）；A2 降级为 A2′，A7 取消。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -359,7 +359,7 @@ tia-review version-check --in <export_dir>
 tia-review parse         --in <export_dir> --out <model_dir>
 tia-review report        --model <model_dir> --out <report_dir>
 tia-review verify        --model <model_dir> --golden <json>
-tia-review check         --in <export_dir> --out <report_dir>   # 已落地；--only/--status/--author
+tia-review check         --in <export_dir> --out <report_dir>   # --only/--status/--author/--category/--exclude-category/--list-categories
 ```
 
 | 退出码 | 含义 |
@@ -492,6 +492,7 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
 | **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **21** 条 enabled：R01–R12/R14 + A01–A08） |
 | **B2** | **安全类静态规则**（A01–A08） | `rules/impl/A01…A08_*.py`、`rules/safety_util.py`、`parse/lad.py`(facts)、`standards/safety_{zones,numbers,framework,chain,pins,out}.json` | ✅ 8 条规则全部 enabled，新增 44 条断言；✅ 解析层把 ESTOP1/SFDOOR/MUT_P 引脚图落入 `Network.facts["part_pins"]`（规则不碰 XML）；✅ V17/V19/PLC13 三工程回归：RF 工程 0 违规，PLC13 发现 3 个 `MUT_P.QBAD_MUT` 未接线；✅ `verify` 基线更新并一致 |
+| **B3** | **规则分类开关**（16 类，降噪） | `rules/categories.py`、`standards/categories.json`、`rules/base.py`(`category`)、`rules/registry.py`、`cli.py`(`--category`/`--exclude-category`/`--list-categories`)、`scaffold.py` | ✅ 21 条规则全部归入 16 类之一；✅ 支持中文类名与英文 alias、逗号/重复传参；✅ include/exclude 组合生效；✅ 0 条规则的分类仍出现在列表中；✅ 新增 10 条分类断言（全库 124 条） |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。
@@ -550,6 +551,7 @@ class Rule:
     id: str                    # "N07"，与文件名强一致
     title: str                 # 一句话说明
     level: str                 # "error" | "warn" | "info"
+    category: str              # 16 类之一，见 standards/categories.json
     checkpoints: list[int]     # 对应评审表项号，如 [18]
     basis: str                 # 依据（标准条款/教材页）
     author: str                # 作者（谁改谁负责）
@@ -576,6 +578,9 @@ python -m tia_review newrule N07 --title "块名前缀必须为 序号." --check
 | `tia-review check --only N07` | 只跑一条规则（开发时用） |
 | `tia-review check --status draft` | 跑草稿规则，不计分 |
 | `tia-review check --author 张三` | 只看某人的规则 |
+| `tia-review check --category safety` | **只跑某类规则**（可重复/逗号分隔，支持中文名或 alias） |
+| `tia-review check --exclude-category retention` | 排除某类规则（降噪） |
+| `tia-review check --list-categories` | 列出 16 类及规则数（不跑检查） |
 | `tia-review rules --md` | 扫描生成 `rules.md`（**不手写**，避免多人改同一份清单） |
 
 **准入条件（缺一不可）**：≥2 条断言（正例不报 + 反例必报）、元数据齐全、`requires` 声明正确、无硬编码常量。
@@ -584,6 +589,9 @@ python -m tia_review newrule N07 --title "块名前缀必须为 序号." --check
 
 块号、块名、管脚名、阈值、允许常量一律进 `standards/*.json`，规则代码**禁止硬编码**。
 标准改版时只改 JSON；多人同时新增常量时按 `standards/<类别>.json` 分文件，减少冲突。
+
+**规则分类**（16 类）是常量，统一登记在 `standards/categories.json`；规则元数据写 canonical 中文名，
+命令行可用 alias（如 `safety`/`robot`/`retention`）。新增分类先改 JSON，再给规则补 `category`。
 
 ### 12.7 PR 门禁
 

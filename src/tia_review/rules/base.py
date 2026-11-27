@@ -34,6 +34,7 @@ class Rule:
     id: str = ""
     title: str = ""
     level: str = "warn"          # error | warn | info
+    category: str = ""           # 16 类之一，见 standards/categories.json
     checkpoints: list[int] = []
     basis: str = ""
     author: str = ""

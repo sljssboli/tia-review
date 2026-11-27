@@ -23,6 +23,7 @@ class A03SafetyFramework(Rule):
     basis = "《02.SafeOB 安全程序解析》A10/A14/A22：FC9900/FC9901/FC10005/FB10000 + DB9900/9901/10002/10005 + InstSafetyMain1"
     author = "lead"
     status = "enabled"
+    category = "安全程序"
     requires = ("lad",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

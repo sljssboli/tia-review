@@ -26,6 +26,7 @@ class R11RobotTechnology(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 5.7"
     author = "lead"
     status = "enabled"
+    category = "机器人程序"
     requires = ("lad",)
 
     PIN = "RobotTechnology"

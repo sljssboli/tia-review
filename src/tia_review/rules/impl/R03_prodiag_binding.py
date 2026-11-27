@@ -28,6 +28,7 @@ class R03ProDiagBinding(Rule):
     basis = "SICAR 标准：每工位阀岛 ProDiag(…PD1) 与机器人 ProDiag(…ROBPD1) 必须完成绑定"
     author = "lead"
     status = "enabled"
+    category = "报警与ProDiag"
     requires = ("db",)
 
     def _stations_in(self, text: str, rx: re.Pattern | None = None) -> list[str]:

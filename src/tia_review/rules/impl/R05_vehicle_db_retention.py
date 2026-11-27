@@ -31,6 +31,7 @@ class R05VehicleDbRetention(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 §8.13-2：车型相关全局数据块必须设置断电保持"
     author = "lead"
     status = "enabled"
+    category = "断电保持"
     requires = ("db",)
 
     def check(self, ctx: RuleContext) -> list[Finding]:

@@ -26,6 +26,7 @@ class R12ToolNo(Rule):
     basis = "Q/ME/BD—GZ013 V1.3 5.8"
     author = "lead"
     status = "enabled"
+    category = "机器人程序"
     requires = ("lad",)
 
     PIN = "Tool_NO"
