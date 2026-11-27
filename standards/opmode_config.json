@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "id": "N01",
+  "title": "模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性",
+  "category": "模式区配置",
+  "checkpoints": [31],
+  "basis": "SICAR 模式区模板：LSicar_Opmode 的 opmodeNo/structOpmode 与模式号一致；LQrcar_PanelHmiExt 的 numberPanelHmi/structPanelHmi 与面板号一致；startButtonOpmode 的面板集合应与该模式面板一致；安全诊断/许可必须指向同一安全区；同一 DryRunInterlock 多网络赋值必须自引用累加",
+  "note": "startButtonOpmode 与模式面板集合不一致可能是“只允许部分面板启动”的刻意设计，因此只报 warn，需按工艺确认。DryRunInterlock 被后续网络覆盖则报 error。",
+  "mode_fb": "LSicar_Opmode",
+  "panel_fb": "LQrcar_PanelHmiExt",
+  "dryrun_key": "DryRunInterlock",
+  "alarm_base": 100,
+  "warn_base": 150,
+  "mode_max": 24,
+  "panel_max": 20
+}

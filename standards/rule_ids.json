@@ -81,6 +81,11 @@
       "author": "lead",
       "status": "enabled"
     },
+    "N01": {
+      "title": "模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性",
+      "author": "lead",
+      "status": "enabled"
+    },
     "A01": {
       "title": "安全区编号必须从 01 开始连续，数量不超过模板上限",
       "author": "lead",
@@ -144,7 +149,7 @@
   },
   "next_free": {
     "R": "R16",
-    "N": "N01",
+    "N": "N02",
     "G": "G01",
     "C": "C01",
     "T": "T01",
