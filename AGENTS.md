@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A 与 B1 已完成**（A1/A3/A3.5/A4/A5/A6/A2′ + B1），已落地规则 R01–R03；A2 降级为 A2′，A7 取消。
+> 当前状态：**阶段 A、B1 与安全类规则 B2 已完成**（A1/A3/A3.5/A4/A5/A6/A2′ + B1 + B2），已落地规则 R01–R12、R14 与 A01–A08（共 21 条）；A2 降级为 A2′，A7 取消。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -160,6 +160,8 @@ class Network:
     facts: dict = field(default_factory=dict)
     # ↑ 解析期结构事实，规则只读它、不碰 XML。已用键：
     #   "set:<目标>" -> {"edge_count": int, "terms": int, "terms_after_edge": int, "kind": "Coil|SCoil|RCoil"}
+    #   "part_pins"  -> {"ESTOP1#28": {"name": str, "instance": str,
+    #                                  "pins": {管脚: {"source": str, "is_const": bool, "direction": "in|out"}}}}
 
 @dataclass
 class Member:
@@ -403,7 +405,7 @@ tia-review check         --in <export_dir> --out <report_dir>   # 已落地；--
 | 块语言分布 | ① 按 `index.csv` 的 Language 列（含 DB）：DB 276 / LAD 161 / F_DB 23 / F_LAD 22 / ProDiag 22 / GRAPH 10 / SCL 7 / STL 7 / ProDiagOB 1；② 按 `blocks.py` 的**代码块**（不含 DB）：**206** 个 |
 | 固有导出失败 | 24（22 ProDiag + ProDiagOB + FOB_Rtg1 50ms） |
 | 有网络但 0 语句 | **30** = 20 真空壳（OB/UserDefine/Status，永久 0）+ 10 GRAPH（GRAPH 语句在 `Block.graph`，不在 networks，故恒为 0） |
-| 语句总数 | **9 928 = LAD 6 248 + STL 3 530 + SCL 150**（按网络语言统计，A5 后实测）；未支持元件合计 1 197 |
+| 语句总数 | **9 928 = LAD 6 248 + STL 3 530 + SCL 150**（按网络语言统计，A5 后实测）；未支持元件 1 197 + 未解析条件 16（`(unresolved_condition)`，合计 1 213） |
 | DB 解析率 | **299/299 全部可读**（`GlobalDB` 130 + `InstanceDB` 169；A2′ 实测） |
 | GRAPH 校验 | **9/10 通过**；1 个真发现：`80.+RF070_Graph01` 的 `SimBegin#9` cardinality=4 vs `SimEnd#11` cardinality=3（A4 实测） |
 
@@ -488,7 +490,8 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | A5 | SCL | `parse/scl.py`、`blocks.py` | ✅ **8/8 个 SCL 块全部出源码**（150 条语句）；✅ 无 `SOURCE_NOT_EXPORTED` —— 原先预期的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（ProDiag，**文件根本不存在**），不是解析缺陷 |
 | A6 | CLI + 报告 + 回归 | `cli.py`、`project.py`、`report/parsereport.py`、`verify.py`、`goldens/parse_baseline.json` | ✅ `parse/report/verify` 三命令打通；✅ 产物 `model/{project.json,blocks.jsonl,parse-report.json}` + `rpt/coverage.md`；✅ **两跑逐字节一致**（hash 相同）；✅ `verify` 基线一致 exit 0 |
 | A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
-| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **3** 条 enabled：R01/R02/R03） |
+| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **21** 条 enabled：R01–R12/R14 + A01–A08） |
+| **B2** | **安全类静态规则**（A01–A08） | `rules/impl/A01…A08_*.py`、`rules/safety_util.py`、`parse/lad.py`(facts)、`standards/safety_{zones,numbers,framework,chain,pins,out}.json` | ✅ 8 条规则全部 enabled，新增 44 条断言；✅ 解析层把 ESTOP1/SFDOOR/MUT_P 引脚图落入 `Network.facts["part_pins"]`（规则不碰 XML）；✅ V17/V19/PLC13 三工程回归：RF 工程 0 违规，PLC13 发现 3 个 `MUT_P.QBAD_MUT` 未接线；✅ `verify` 基线更新并一致 |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。

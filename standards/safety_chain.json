@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "standard": "《02.SafeOB 安全程序解析》：唯一执行链 OB10000 → FB10000 → SafetyZoneNN_Call → _In/_Out",
+  "id": "A04",
+  "title": "安全区调用链必须完整（_Call 调本区 In/Out，SafetyMain_Rtg1 调全部 _Call）",
+  "checkpoints": [27],
+  "basis": "A15 安全区调用块没有调用本区 In/Out；A16 安全区块未接入 SafetyMain_Rtg1 的调用链；A18 FOB 未调用 SafetyMain_Rtg1",
+  "note": "FOB_Rtg1 50ms 属固有导出失败（TIA 语言限制），导出里通常没有；缺 FOB 只记 warn，不判违规",
+  "safe_group": "02.SafeOB",
+  "zone_regex": "SafetyZone(\\d+)_(Call|In|Out)",
+  "main_block": "SafetyMain_Rtg1",
+  "fob_name_regex": "FOB_Rtg",
+  "interface_blocks": ["CallInterfaceSafeToStnd", "CallInterfaceStndToSafe"]
+}

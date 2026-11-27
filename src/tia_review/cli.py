@@ -142,7 +142,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         for d in diffs:
             print(f"  - {d}")
         return EXIT_WARN
-    print("基线一致 ✔")
+    print("基线一致")
     return EXIT_OK
 
 

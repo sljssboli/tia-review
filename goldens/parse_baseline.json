@@ -5,7 +5,8 @@
   "statements_total": 9928,
   "networks_total": 3237,
   "zero_statement_blocks": 30,
-  "unsupported_parts_total": 1197,
+  "unsupported_parts_total": 1213,
+  "note": "unsupported_parts_total = 未支持元件 1197 + 未解析条件 16（(unresolved_condition)），与检查报告口径一致",
   "graph": {
     "steps": 403,
     "transitions": 405,

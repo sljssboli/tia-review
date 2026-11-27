@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "standard": "《02.SafeOB 安全程序解析》目录骨架：SafetyInterface 的 4 块 + 4 个接口 DB + 主安全块背景 DB",
+  "id": "A03",
+  "title": "安全框架块与接口数据块必须齐全",
+  "checkpoints": [21, 29],
+  "basis": "A10 安全框架块缺失（FC9900/FC9901/FC1005/FB10000）；A14 安全主框架数据块缺失（DB9900/9901/10002/10005）；A22 主安全块规格（FB10000 + InstSafetyMain1）",
+  "note": "SafetyUserLogic 现场编号为 FC10005（教材写作 FC1005），按实测登记",
+  "safe_groups": ["00.SafeOB", "02.SafeOB"],
+  "blocks": [
+    {"name": "CallInterfaceSafeToStnd", "type": "FC", "number": 9900, "clause": "FC9900"},
+    {"name": "CallInterfaceStndToSafe", "type": "FC", "number": 9901, "clause": "FC9901"},
+    {"name": "SafetyUserLogic", "type": "FC", "number": 10005, "clause": "FC10005"},
+    {"name": "SafetyMain_Rtg1", "type": "FB", "number": 10000, "clause": "FB10000"}
+  ],
+  "dbs": [
+    {"name": "InterfaceSafeToStnd", "number": 9900, "tag": "GlobalDB"},
+    {"name": "InterfaceStndToSafe", "number": 9901, "tag": "GlobalDB"},
+    {"name": "SafetyMainGlobal", "number": 10002, "tag": "GlobalDB"},
+    {"name": "SafetyUserGlobal", "number": 10005, "tag": "GlobalDB"}
+  ],
+  "main_instance_db": {"name": "InstSafetyMain1", "number": 10000, "instance_of_type": "FB"}
+}

@@ -1,4 +1,4 @@
-﻿"""LAD/FBD（FlgNet）解析：元件图 → 布尔表达式 + 语句 + 引脚接线。
+"""LAD/FBD（FlgNet）解析：元件图 → 布尔表达式 + 语句 + 引脚接线。
 
 关键设计（AGENTS.md §5.2）：
   * **一次建反向索引** `_rev: (uid,pin) -> [src]`，查询 O(1)；禁止每次全表扫描（坑 15）
@@ -122,10 +122,15 @@ class Net:
                     neg = {xmlio.attr(c, "Name", "") for c in xmlio.children(el, "Negated")}
                     tv = {xmlio.attr(c, "Name", ""): xmlio.text(c)
                           for c in xmlio.children(el, "TemplateValue")}
+                    inst = ""
                     for c in xmlio.children(el, "Instance"):
                         nm = ".".join(xmlio.attr(s, "Name", "") for s in xmlio.children(c, "Component"))
-                        tv["Instance"] = ("#" + nm) if xmlio.attr(c, "Scope") == "LocalVariable" else nm
-                    self.parts[uid] = dict(name=xmlio.attr(el, "Name", ""), neg=neg, tv=tv)
+                        if xmlio.attr(c, "Scope") == "LocalVariable":
+                            nm = "#" + nm
+                        tv["Instance"] = nm
+                        inst = nm
+                    self.parts[uid] = dict(name=xmlio.attr(el, "Name", ""), neg=neg, tv=tv,
+                                           inst=inst)
                 elif t == "Access":
                     self.acc[uid] = access_text(el)
                 elif t == "Call":
@@ -144,7 +149,7 @@ class Net:
                             elif ct == "Parameter":
                                 params[xmlio.attr(c, "Name", "")] = xmlio.attr(c, "Section", "")
                     self.calls[uid] = dict(name=cname, bt=btype, inst=inst, params=params)
-                    self.parts[uid] = dict(name="CALL", neg=set(), tv={})
+                    self.parts[uid] = dict(name="CALL", neg=set(), tv={}, inst=inst)
 
             for w in ():
                 pass
@@ -168,6 +173,16 @@ class Net:
             for a, b in zip(cps, cps[1:]):
                 self.drv.setdefault(b, []).append(a)
                 self.rev.setdefault(a, []).append(b)
+
+        # 按「引脚」再索引一次，供 pin_facts() 以 O(1) 取某元件全部引脚（坑 15）
+        self.pin_src: dict[str, dict[str, list]] = {}
+        self.pin_dst: dict[str, dict[str, list]] = {}
+        for key, srcs in self.drv.items():
+            if len(key) == 3 and key[0] == "PIN":
+                self.pin_src.setdefault(key[1], {})[key[2]] = srcs
+        for key, dsts in self.rev.items():
+            if len(key) == 3 and key[0] == "PIN":
+                self.pin_dst.setdefault(key[1], {})[key[2]] = dsts
 
         # 记录接了常量的命名管脚（供 RobotTechnology / Tool_NO 这类位定义规则使用）
         for key, srcs in self.drv.items():
@@ -239,6 +254,27 @@ class Net:
         if nm == "Move":
             return self.pin_text(uid, pin) or "?"
         return render(self.expr(uid, pin))
+
+    def pin_facts(self, uid: str) -> dict[str, dict]:
+        """某元件（含未识别的系统块）的引脚图：pin -> {source,is_const,direction}。
+
+        规则只读 `Network.facts["part_pins"]`，不碰 XML（AGENTS.md §1.5）。
+        """
+        out: dict[str, dict] = {}
+        for pin, srcs in self.pin_src.get(uid, {}).items():
+            s0 = srcs[0] if srcs else None
+            is_const = bool(s0 and s0[0] == "ID" and self.acc.get(s0[1], ("", None, False))[2])
+            out[pin] = {"source": self.pin_text(uid, pin), "is_const": is_const,
+                        "direction": "in"}
+        for pin, dsts in self.pin_dst.get(uid, {}).items():
+            if pin in out:
+                continue
+            for d in dsts:
+                if d[0] == "ID":
+                    out[pin] = {"source": self.acc.get(d[1], ("", None, False))[1],
+                                "is_const": False, "direction": "out"}
+                    break
+        return out
 
     # ---------- 表达式 ----------
     def expr(self, uid: str, pin: str, depth: int = 0):
@@ -418,6 +454,19 @@ def parse_network(flg_elem) -> Network:
 
     if net.pin_consts:
         out.facts["pinc"] = {k: list(v) for k, v in net.pin_consts.items()}
+    if net.unknown:
+        part_pins = {}
+        for uid, p in net.parts.items():
+            nm = p["name"]
+            if nm not in net.unknown:
+                continue
+            part_pins[f"{nm}#{uid}"] = {
+                "name": nm,
+                "instance": p.get("inst", ""),
+                "pins": net.pin_facts(uid),
+            }
+        if part_pins:
+            out.facts["part_pins"] = part_pins
     out.reads = [Operand(scope="text", text=t) for t in sorted(read_acc) if t not in write_acc]
     out.writes = [Operand(scope="text", text=t) for t in sorted(write_acc)]
     return out

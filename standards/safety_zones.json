@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "standard": "《02.SafeOB 安全程序解析》：安全区编号 01~20 连续，模板上限 24",
+  "id": "A01",
+  "title": "安全区编号必须从 01 开始连续，数量不超过模板上限",
+  "checkpoints": [27],
+  "basis": "A02 安全区编号不连续或不从 01 开始；A03 安全区数量超出模板上限（教材 01~20 / 模板 24）",
+  "note": "只认块名严格匹配 SafetyZoneNN_(Call|In|Out)；三件套完整性由 R08 判，本规则不重复报",
+  "safe_group": "02.SafeOB",
+  "zone_regex": "SafetyZone(\\d+)_(Call|In|Out)",
+  "zone_suffixes": ["Call", "In", "Out"],
+  "zone_start": 1,
+  "zone_template_max": 20,
+  "zone_hard_max": 24
+}

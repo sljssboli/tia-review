@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "standard": "《02.SafeOB 安全程序解析》：安全区块编号 = 10000 + 区号×1000 + 偏移（Call 0 / In 1 / Out 2）",
+  "id": "A02",
+  "title": "安全区框架块编号必须与区号对应",
+  "checkpoints": [27],
+  "basis": "A20 安全区块编号与区号不对应（应为 1NN00/1NN01/1NN02）",
+  "note": "SafetyZone01 → FC11000 / FB11001 / FB11002；SafetyZone20 → FC30000 / FB30001 / FB30002",
+  "safe_group": "02.SafeOB",
+  "zone_regex": "SafetyZone(\\d+)_(Call|In|Out)",
+  "block_number_base": 10000,
+  "block_number_step": 1000,
+  "suffix_offsets": {
+    "Call": 0,
+    "In": 1,
+    "Out": 2
+  }
+}

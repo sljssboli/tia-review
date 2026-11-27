@@ -75,6 +75,46 @@
       "title": "机器人干涉区必须一对一",
       "author": "lead",
       "status": "enabled"
+    },
+    "A01": {
+      "title": "安全区编号必须从 01 开始连续，数量不超过模板上限",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A02": {
+      "title": "安全区框架块编号必须与区号对应",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A03": {
+      "title": "安全框架块与接口数据块必须齐全",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A04": {
+      "title": "安全区调用链必须完整",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A05": {
+      "title": "安全设备系统块必填管脚必须完整",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A06": {
+      "title": "安全设备系统块关键常量管脚取值必须符合标准",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A07": {
+      "title": "安全接口转换块（FC9900/FC9901）必须被调用",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A08": {
+      "title": "安全区输出块必须包含安全 24V 输出",
+      "author": "lead",
+      "status": "enabled"
     }
   },
   "next_free": {
@@ -83,7 +123,7 @@
     "G": "G01",
     "C": "C01",
     "T": "T01",
-    "A": "A01",
+    "A": "A09",
     "D": "D01"
   }
 }

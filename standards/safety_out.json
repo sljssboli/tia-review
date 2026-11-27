@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "standard": "《02.SafeOB 安全程序解析》A11：安全区输出块必须给出安全电/安全启动输出",
+  "id": "A08",
+  "title": "安全区输出块必须包含安全 24V 输出",
+  "checkpoints": [28],
+  "basis": "A11 安全区输出块缺少安全电/安全启动输出；8.12 要求1（安全信号须串入安全 24V）",
+  "note": "现场存在拼写变体 RF010_OP_Saftey_Power，正则同时兼容 Safety/Saftey",
+  "safe_group": "02.SafeOB",
+  "zone_regex": "SafetyZone(\\d+)_(Call|In|Out)",
+  "out_suffix": "Out",
+  "signal_regex": "(?i)sa(?:fety|ftey)_power"
+}

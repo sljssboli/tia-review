@@ -2,6 +2,14 @@
 
 | ID | 规则 | 级别 | 评审项 | 状态 | 作者 | 依赖 |
 |---|---|---|---|---|---|---|
+| A01 | 安全区编号必须从 01 开始连续，数量不超过模板上限 | warn | 27 | enabled | lead | lad |
+| A02 | 安全区框架块编号必须与区号对应（10000 + 区号×1000 + 偏移） | warn | 27 | enabled | lead | lad |
+| A03 | 安全框架块与接口数据块必须齐全 | error | 21/29 | enabled | lead | lad |
+| A04 | 安全区调用链必须完整（_Call 调本区 In/Out，SafetyMain_Rtg1 调全部 _Call） | error | 27 | enabled | lead | lad |
+| A05 | 安全设备系统块（ESTOP1/SFDOOR/MUT_P）必填管脚必须完整 | error | 22/23/24 | enabled | lead | lad |
+| A06 | 安全设备系统块关键常量管脚取值必须符合标准 | warn | 22/23/24 | enabled | lead | lad |
+| A07 | 安全接口转换块（FC9900/FC9901）必须被调用 | warn | 29 | enabled | lead | lad |
+| A08 | 安全区输出块必须包含安全 24V 输出（*_Safety_Power） | error | 28 | enabled | lead | lad |
 | R01 | 工位 MainDB 的完成记忆保持信号（Station / Robot）必须勾选断电保持 | error | 65 | enabled | lead | db |
 | R02 | Graph 背景 DB 除 7 项白名单外必须勾选断电保持 | error | 61/65 | enabled | lead | db |
 | R03 | 工位程序下的阀岛与机器人实例必须绑定对应 ProDiag 块（一一对应） | error | 61 | enabled | lead | db |
