@@ -11,6 +11,9 @@
 | A07 | 安全程序 | 安全接口转换块（FC9900/FC9901）必须被调用 | warn | 29 | enabled | lead | lad |
 | A08 | 安全程序 | 安全区输出块必须包含安全 24V 输出（*_Safety_Power） | error | 28 | enabled | lead | lad |
 | A09 | 安全程序 | 模板预留安全设备开关：未启用不检查，启用后必须实现 | info | 28 | enabled | lead | lad |
+| A10 | 安全程序 | 安全汇总逻辑必须覆盖本区全部设备，且安全电输出必须使用 powerOn01 | error | 27/28 | enabled | lead | lad |
+| A11 | 安全程序 | 安全系统块实例名、DB 成员名、诊断成员名必须对应 | warn | 22 | enabled | lead | lad |
+| A12 | 安全程序 | 安全程序内不得引用通用调试/屏蔽位 | warn | 61 | enabled | lead | lad |
 | R01 | 断电保持 | 工位 MainDB 的完成记忆保持信号（Station / Robot）必须勾选断电保持 | error | 65 | enabled | lead | db |
 | R02 | 断电保持 | Graph 背景 DB 除 7 项白名单外必须勾选断电保持 | error | 61/65 | enabled | lead | db |
 | R03 | 报警与ProDiag | 工位程序下的阀岛与机器人实例必须绑定对应 ProDiag 块（一一对应） | error | 61 | enabled | lead | db |

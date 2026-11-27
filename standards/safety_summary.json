@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "A10",
+  "title": "安全汇总逻辑必须覆盖本区全部设备，且安全电输出必须使用 powerOn01",
+  "category": "安全程序",
+  "checkpoints": [27, 28],
+  "basis": "SICAR 安全区模板：allLocalEstopsOk/allEStopsOk 必须覆盖本区全部 ESTOP1；allGatesOk 覆盖全部 SFDOOR；allLCOk 覆盖全部 MUT_P；allPermOk=allGatesOk AND allLCOk；powerOn01=allPermOk AND allEStopsOk；安全 24V 输出必须使用 powerOn01",
+  "note": "本规则只查“本区设备是否被本区汇总覆盖”和“链式条件是否成立”；跨区引用是否合法由安全区相邻关系矩阵（需求池 P-02）判定，本规则不判。",
+  "in_regex": "^SafetyZone(\\d{2})_In$",
+  "out_regex": "^SafetyZone(\\d{2})_Out$",
+  "device_fields": {
+    "ESTOP1": ["allLocalEstopsOk", "allEStopsOk"],
+    "SFDOOR": ["allGatesOk"],
+    "MUT_P": ["allLCOk"]
+  },
+  "chain": {
+    "allPermOk": ["allGatesOk", "allLCOk"],
+    "powerOn01": ["allPermOk", "allEStopsOk"]
+  },
+  "output_regex": "(?i)sa(?:fety|ftey)_power",
+  "required_output_predicate": "powerOn01",
+  "exempt_outputs": []
+}

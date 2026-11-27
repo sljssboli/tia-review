@@ -125,6 +125,21 @@
       "title": "模板预留安全设备开关：未启用不检查，启用后必须实现",
       "author": "lead",
       "status": "enabled"
+    },
+    "A10": {
+      "title": "安全汇总逻辑必须覆盖本区全部设备，且安全电输出必须使用 powerOn01",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A11": {
+      "title": "安全系统块实例名、DB 成员名、诊断成员名必须对应",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "A12": {
+      "title": "安全程序内不得引用通用调试/屏蔽位",
+      "author": "lead",
+      "status": "enabled"
     }
   },
   "next_free": {
@@ -133,7 +148,7 @@
     "G": "G01",
     "C": "C01",
     "T": "T01",
-    "A": "A10",
+    "A": "A13",
     "D": "D01"
   }
 }

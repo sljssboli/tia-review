@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "A12",
+  "title": "安全程序内不得引用通用调试/屏蔽位",
+  "category": "安全程序",
+  "checkpoints": [61],
+  "basis": "安全程序只能使用安全相关数据；通用 DB（如 UserDebugSafetyDB）不是安全数据，不能参与安全状态判定",
+  "note": "本工程 SafetyMain_Rtg1 N2 用 UserDebugSafetyDB.user[9] 强制 safetyFromNext 的 5 个状态位和 5 个 LC 复位条件；该位由普通 DB 承载，可在自动模式下被 HMI/在线置位且不会自动清零。",
+  "safety_group": "02.SafeOB",
+  "patterns": ["UserDebug"],
+  "max_evidence": 3
+}

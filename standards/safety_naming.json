@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "A11",
+  "title": "安全系统块实例名、DB 成员名、诊断成员名必须对应",
+  "category": "安全程序",
+  "checkpoints": [22],
+  "basis": "SICAR 模板：安全系统块实例名应与 SafetyZoneNN.<实例名>.Q 的 DB 成员一致；DIAG 应写入 InterfaceSafeToStnd.SafetyZoneNNDiag.<实例名>_Diag；E_STOP/IN1 通道名应包含设备号",
+  "note": "实例名与 DB 成员不一致通常是复制模板后手改漏项：功能可能仍正确，但会给调试/诊断/追溯带来歧义，按 warn 提示。",
+  "in_regex": "^SafetyZone(\\d{2})_In$",
+  "q_regex": "^\"SafetyZone(\\d{2})\\.(.+?)\\.Q\"$",
+  "diag_regex": "^\"InterfaceSafeToStnd\\.SafetyZone(\\d{2})Diag\\.(.+?)_Diag\"$",
+  "channel_kinds": ["ESTOP1", "SFDOOR"],
+  "prefix_strip": ["Estop_", "Astop_"]
+}
