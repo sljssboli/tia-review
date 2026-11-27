@@ -171,6 +171,11 @@
       "author": "lead",
       "status": "enabled"
     },
+    "C03": {
+      "title": "OB / 站 Main 调用完整；被调块必填管脚已连接",
+      "author": "lead",
+      "status": "enabled"
+    },
     "G01": {
       "title": "Graph 块必须被调用且关键管脚已连接",
       "author": "lead",
@@ -181,7 +186,7 @@
     "R": "R16",
     "N": "N03",
     "G": "G02",
-    "C": "C03",
+    "C": "C04",
     "T": "T01",
     "A": "A14",
     "D": "D02"

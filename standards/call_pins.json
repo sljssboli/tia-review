@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "C03",
+  "title": "OB / 站 Main 调用完整；被调块必填管脚已连接",
+  "category": "程序块调用",
+  "checkpoints": [
+    21,
+    43
+  ],
+  "basis": "评审表 21：OB 与站 Main 调用完整；评审表 43：调用块外部管脚填写完善",
+  "note": "必填脚白名单由《评审表分析-20261128/口径确认单-P0-1-调用与管脚.md》确认后填入 pin_whitelist；未配置时规则只输出 info、不判违规，避免把 SICAR 的可选配置脚（cfgWarn 等）误报为必填。",
+  "ob": {
+    "group_regex": "^01\\.MainOB",
+    "ob_block_name_regex": "^Main_OB$",
+    "extra_required": []
+  },
+  "caller_roots": [
+    "01.MainOB",
+    "05.UserProgram"
+  ],
+  "sections": [
+    "Input"
+  ],
+  "skip_caller_group_regex": [
+    "^02\\.SafeOB"
+  ],
+  "pin_whitelist": {},
+  "max_findings_per_call": 8,
+  "max_findings_total": 200
+}
