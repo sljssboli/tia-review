@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1、安全类规则 B2 与分类开关 B3 已完成**，已落地规则 R01–R12、R14 与 A01–A08（共 21 条，16 类可开关）；A2 降级为 A2′，A7 取消。
+> 当前状态：**阶段 A、B1–B4 已完成**，已落地规则 **29 条**（`R01–R12`（R13 未使用）、`R14/R15`、`A01–A12`、`C01`、`D01`、`N01`），**16 类可开关**，**32 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12（安全汇总/命名/调试位/预留设备）、C01（用户程序站结构）、D01（已确认豁免清单）、N01（模式区配置）、R15（PN/PN）。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -13,7 +13,7 @@
 ```powershell
 # 环境（已验证，勿更换）
 #   PowerShell 5.1.19041 x64   ← 只有它能加载 Openness 程序集
-#   Python 3.12.14             ← 只用标准库，禁止 pip install
+#   Python 3.10+（本机 3.12/3.14）← 只用标准库，禁止 pip install
 
 # 1) 确认 TIA 已打开工程，并列出实例
 #    A 无界面直开工程文件（实测 30s 打开，不需要先开博途；推荐）
@@ -110,6 +110,7 @@ python -m tia_review report --model model --out rpt
 ```
 
 > **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/tags.py`、`parse/aml.py`、`report/checklist.py`。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
+> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`。
 
 **命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
 
@@ -399,13 +400,13 @@ tia-review check         --in <export_dir> --out <report_dir>   # --only/--statu
 
 `goldens/parse_baseline.json` 记录当前基线，`verify` 逐项断言：
 
-| 指标 | 基线（V17 / RF-PLC19） |
+| 指标 | 基线（V19 / RF-PLC19） |
 |---|---|
 | 导出 XML 总数 | **753（505 块 + 36 变量表 + 212 UDT）—— 已实测达成** |
 | 块语言分布 | ① 按 `index.csv` 的 Language 列（含 DB）：DB 276 / LAD 161 / F_DB 23 / F_LAD 22 / ProDiag 22 / GRAPH 10 / SCL 7 / STL 7 / ProDiagOB 1；② 按 `blocks.py` 的**代码块**（不含 DB）：**206** 个 |
 | 固有导出失败 | 24（22 ProDiag + ProDiagOB + FOB_Rtg1 50ms） |
 | 有网络但 0 语句 | **30** = 20 真空壳（OB/UserDefine/Status，永久 0）+ 10 GRAPH（GRAPH 语句在 `Block.graph`，不在 networks，故恒为 0） |
-| 语句总数 | **9 928 = LAD 6 248 + STL 3 530 + SCL 150**（按网络语言统计，A5 后实测）；未支持元件 1 197 + 未解析条件 16（`(unresolved_condition)`，合计 1 213） |
+| 语句总数 | **9 928 = LAD 6 248 + STL 3 530 + SCL 150**（按网络语言统计，A5 后实测）；未支持元件 1 197 + 未解析条件 10（`(unresolved_condition)`，合计 1 207） |
 | DB 解析率 | **299/299 全部可读**（`GlobalDB` 130 + `InstanceDB` 169；A2′ 实测） |
 | GRAPH 校验 | **9/10 通过**；1 个真发现：`80.+RF070_Graph01` 的 `SimBegin#9` cardinality=4 vs `SimEnd#11` cardinality=3（A4 实测） |
 
@@ -464,8 +465,11 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | 25 | 扫不到 Graph 背景 DB | 实例 DB 的根标签是 `SW.Blocks.InstanceDB`（169 个），不是 `GlobalDB` | DB 识别要同时认 `GlobalDB` 与 `InstanceDB` |
 | 26 | 规则“全部通过”其实是**匹配到 0 个对象** | Graph 背景 DB 的 `InstanceOfType` 实测**一律是 `FB`**，按“含 Graph”筛 = 0 个；曾据此误报 R02 “10/10 通过” | Graph 背景 DB **只能按名字含 `_Graph`** 判定；**任何规则必须输出“匹配到 N 个对象”的 info**，否则无法区分“通过”与“空转” |
 | 27 | 规则报出“某输出恒为 TRUE”，实际程序里没有这行 | `render(None)` 曾兜底返回 `"TRUE"`，把“条件未解析”伪装成“恒为真” | **兜底绝不编造默认值**：返回 `?` 并计入 `unsupported_parts["(unresolved_condition)"]`；规则遇 `?` 判“无法判定”，不许当违规 |
-| 28 | Coil 输入解析不出，大面积“未解析” | `<Wire>` 是**链式**的：一只 Wire 可有多个连接点（`POWER → 29.in → 31.in → 35.in`），只取前两个会丢掉后半段 | 按链处理：`for a, b in zip(cps, cps[1:])` 全部相邻连接点都记边；修复后未解析由 466 → 16 |
+| 28 | Coil 输入被解析出**假 AND 累积**（如 `true := alwaysFalse AND alwaysTrue`） | 一只 `<Wire>` 是**同一电位的星形连接**：首点为源，其余全部是汇（`POWER → 29.in / 31.in / 35.in` 是并联）。旧实现按相邻点串链，把并联当串联 | 取 `src = cps[0]`，其余全部连到 src；并联不串联，串联仍由多条 Wire 表达。修复后语句总数不变、未解析 16→10 |
 | 29 | 生成的规则/测试一跑就 `TypeError: unhashable type: 'dict'` | 用 `.replace()` 做模板却按 `.format()` 的习惯把花括号写成 `{{ }}`，生成出“字典的集合” | **`.replace` 模板原文不转义 `{}`；只有 `.format` 才需要 `{{ }}`**。同一坑连踩两次，已记 |
+| 30 | Call 输出参数丢失（`#FB(outReset := ?)`），目标变量“从未被写” | 输出参数连线方向是 `PIN → IdentCon`（与输入相反），只查 `sources` 查不到 | 输出参数用 `write_target()`，输入用 `pin_text()`；新增单测 |
+| 31 | `Rs` 块渲染成 `IF ? AND NOT (?)` | 实测 `Rs` 的置位脚是 `s1`、复位脚是 `r`；旧代码按 `s/r1` 取 | 兼容 `s1/r`；新增单测 |
+| 32 | 把 `opmodeNo := TRUE` / `numberPanelHmi := TRUE` 误报为类型错误 | SICAR 首实例常用 BOOL 常量，`TRUE` 与 `1` 等价、`FALSE` 与 `0` 等价 | 数值比较前归一 `TRUE/FALSE → 1/0`；只有非 0/1 才报 |
 
 ---
 
@@ -490,9 +494,10 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | A5 | SCL | `parse/scl.py`、`blocks.py` | ✅ **8/8 个 SCL 块全部出源码**（150 条语句）；✅ 无 `SOURCE_NOT_EXPORTED` —— 原先预期的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（ProDiag，**文件根本不存在**），不是解析缺陷 |
 | A6 | CLI + 报告 + 回归 | `cli.py`、`project.py`、`report/parsereport.py`、`verify.py`、`goldens/parse_baseline.json` | ✅ `parse/report/verify` 三命令打通；✅ 产物 `model/{project.json,blocks.jsonl,parse-report.json}` + `rpt/coverage.md`；✅ **两跑逐字节一致**（hash 相同）；✅ `verify` 基线一致 exit 0 |
 | A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
-| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **21** 条 enabled：R01–R12/R14 + A01–A08） |
+| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **29** 条 enabled） |
 | **B2** | **安全类静态规则**（A01–A08） | `rules/impl/A01…A08_*.py`、`rules/safety_util.py`、`parse/lad.py`(facts)、`standards/safety_{zones,numbers,framework,chain,pins,out}.json` | ✅ 8 条规则全部 enabled，新增 44 条断言；✅ 解析层把 ESTOP1/SFDOOR/MUT_P 引脚图落入 `Network.facts["part_pins"]`（规则不碰 XML）；✅ V17/V19/PLC13 三工程回归：RF 工程 0 违规，PLC13 发现 3 个 `MUT_P.QBAD_MUT` 未接线；✅ `verify` 基线更新并一致 |
-| **B3** | **规则分类开关**（16 类，降噪） | `rules/categories.py`、`standards/categories.json`、`rules/base.py`(`category`)、`rules/registry.py`、`cli.py`(`--category`/`--exclude-category`/`--list-categories`)、`scaffold.py` | ✅ 21 条规则全部归入 16 类之一；✅ 支持中文类名与英文 alias、逗号/重复传参；✅ include/exclude 组合生效；✅ 0 条规则的分类仍出现在列表中；✅ 新增 10 条分类断言（全库 124 条） |
+| **B3** | **规则分类开关**（16 类，降噪） | `rules/categories.py`、`standards/categories.json`、`rules/base.py`(`category`)、`rules/registry.py`、`cli.py`(`--category`/`--exclude-category`/`--list-categories`)、`scaffold.py` | ✅ 29 条规则全部归入 16 类之一；✅ 支持中文类名与英文 alias、逗号/重复传参；✅ include/exclude 组合生效；✅ 0 条规则的分类仍出现在列表中；✅ 32 个测试文件全绿 |
+| **B4** | **2026-11-28 扩展**（安全/模式/用户程序/PNPN/豁免） | `rules/impl/A09…A12_*.py`、`C01_*.py`、`D01_*.py`、`N01_*.py`、`R15_*.py`；`standards/{reserved_devices,safety_summary,safety_naming,safety_debug,opmode_config,user_program,pn_coupler,confirmed_ignore}.json`；`parse/lad.py` | ✅ 新增 8 条规则（A09–A12/C01/D01/N01/R15），总数 **29**；✅ 修复 LAD 星形连线 / Call 输出 / Rs 引脚 3 个解析缺陷；✅ 32 个测试文件全绿、`verify` exit 0；✅ D01 豁免清单可审计；✅ 真实工程 RF-PLC19 出报告 |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。
