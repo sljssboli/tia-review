@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "R17",
+  "title": "机器人程序号发送/应答/完成链路必须完整",
+  "category": "机器人程序",
+  "checkpoints": [
+    60
+  ],
+  "basis": "评审表 60：机器人程序号发送以及完成信号的逻辑是否完善",
+  "note": "检查 05.UserProgram 下 50–52 机器人块：ActualStyle/Start_Send_Pgno 已接、StartSendPgno 有写入且不是纯自引用、ACKFinishServic_Active 被读、DoFinishSegment 被读、JobFinish/FinishSeg 被读。完成信号的上升沿归 R06；服务调用归 C02；安全输出归 A13。程序号允许由 DB/服务块直接给，但 ActualStyle 必须有来源。",
+  "root": "05.UserProgram",
+  "robot_block_regex": "^(?:5[0-9])\\.\\+?(.+)$",
+  "robot_token_regex": "^(RF\\d+)(?:_R\\d+)?_(R\\d+)$",
+  "control_fb": "LQrcar_RobotCtl_YASKAWA",
+  "program_pin": "ActualStyle",
+  "start_pin": "Start_Send_Pgno",
+  "start_var_regex": "(?i)StartSendPgno",
+  "ack_regex": "(?i)ACKFinishServic_Active",
+  "finish_regex": "(?i)DoFinishSegment",
+  "completion_regex": "(?i)JobFinish|FinishSeg[0-9]",
+  "program_source_regex": "(?i)Pro_Code|ProgNo|PgNO"
+}

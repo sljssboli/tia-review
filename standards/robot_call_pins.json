@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "R16",
+  "title": "机器人调用块的名称/车型/模式/故障管脚必须完善",
+  "category": "机器人程序",
+  "checkpoints": [
+    56
+  ],
+  "basis": "评审表 56：机器人功能的调用块外部管脚是否完善（包括名称、车型、模式、故障）",
+  "note": "只检查 05.UserProgram 下 50–52 机器人块对机器人控制/故障/消息块的调用与管脚；机器人服务调用归 C02，安全输出归 A13，Tool_NO 值归 R12，通用调用管脚归 C03。背景 DB 类型因接口 IR 未导出，先检查实例名非空且为局部实例。",
+  "root": "05.UserProgram",
+  "robot_block_regex": "^(?:5[0-9])\\.\\+?(.+)$",
+  "robot_token_regex": "^(RF\\d+)(?:_R\\d+)?_(R\\d+)$",
+  "control_fb": "LQrcar_RobotCtl_YASKAWA",
+  "required_pins": [
+    "Robot_Name",
+    "Input_Mode",
+    "ActualStyle",
+    "BiwNO",
+    "Enable_Service",
+    "RIPNetAlarm"
+  ],
+  "name_pin": "Robot_Name",
+  "style_pins": [
+    "ActualStyle",
+    "BiwNO"
+  ],
+  "mode_pins": [
+    "Input_Mode",
+    "Enable_Service"
+  ],
+  "fault_pins": [
+    "RIPNetAlarm"
+  ],
+  "fault_calls": {
+    "RobotFault_YASAKAWA": [
+      "RobotFaultOutput"
+    ],
+    "LQrcar_RobotDCPFault": [
+      "RobotFaultCode"
+    ]
+  },
+  "message_fbs": [
+    "RobotMessage_YASAKAWA"
+  ]
+}

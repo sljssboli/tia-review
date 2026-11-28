@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1–B6 已完成**，已落地规则 **34 条**（`R01–R12`（R13 未使用）、`R14/R15`、`A01–A13`、`C01–C03`、`D01`、`G01`、`N01–N02`），**16 类可开关**，**39 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析。
+> 当前状态：**阶段 A、B1–B18 已完成**，已落地规则 **43 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C05`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），**16 类可开关**，**49 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -109,8 +109,8 @@ python -m tia_review report --model model --out rpt
    └─ parse_baseline.json     # 解析基线（块数/语句数/警告集）
 ```
 
-> **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/tags.py`、`parse/aml.py`、`report/checklist.py`。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
-> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，确认前为空）。
+> **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/aml.py`、`report/checklist.py`（`parse/tags.py` 已在 B15 创建）。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
+> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 区—设备映射与跨区口径）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）。
 
 **命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
 
@@ -360,7 +360,7 @@ tia-review version-check --in <export_dir>
 tia-review parse         --in <export_dir> --out <model_dir>
 tia-review report        --model <model_dir> --out <report_dir>
 tia-review verify        --model <model_dir> --golden <json>
-tia-review check         --in <export_dir> --out <report_dir>   # --only/--status/--author/--category/--exclude-category/--list-categories
+tia-review check         --in <export_dir> --out <report_dir>   # --only/--status/--author/--category/--exclude-category/--list-categories/--profile
 ```
 
 | 退出码 | 含义 |
@@ -496,12 +496,24 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | A5 | SCL | `parse/scl.py`、`blocks.py` | ✅ **8/8 个 SCL 块全部出源码**（150 条语句）；✅ 无 `SOURCE_NOT_EXPORTED` —— 原先预期的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（ProDiag，**文件根本不存在**），不是解析缺陷 |
 | A6 | CLI + 报告 + 回归 | `cli.py`、`project.py`、`report/parsereport.py`、`verify.py`、`goldens/parse_baseline.json` | ✅ `parse/report/verify` 三命令打通；✅ 产物 `model/{project.json,blocks.jsonl,parse-report.json}` + `rpt/coverage.md`；✅ **两跑逐字节一致**（hash 相同）；✅ `verify` 基线一致 exit 0 |
 | A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
-| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **34** 条 enabled） |
+| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **43** 条 enabled） |
 | **B2** | **安全类静态规则**（A01–A08） | `rules/impl/A01…A08_*.py`、`rules/safety_util.py`、`parse/lad.py`(facts)、`standards/safety_{zones,numbers,framework,chain,pins,out}.json` | ✅ 8 条规则全部 enabled，新增 44 条断言；✅ 解析层把 ESTOP1/SFDOOR/MUT_P 引脚图落入 `Network.facts["part_pins"]`（规则不碰 XML）；✅ V17/V19/PLC13 三工程回归：RF 工程 0 违规，PLC13 发现 3 个 `MUT_P.QBAD_MUT` 未接线；✅ `verify` 基线更新并一致 |
 | **B3** | **规则分类开关**（16 类，降噪） | `rules/categories.py`、`standards/categories.json`、`rules/base.py`(`category`)、`rules/registry.py`、`cli.py`(`--category`/`--exclude-category`/`--list-categories`)、`scaffold.py` | ✅ 33 条规则全部归入 16 类之一；✅ 支持中文类名与英文 alias、逗号/重复传参；✅ include/exclude 组合生效；✅ 0 条规则的分类仍出现在列表中；✅ 36 个测试文件全绿 |
 | **B4** | **2026-11-28 扩展**（安全/模式/用户程序/PNPN/豁免） | `rules/impl/A09…A12_*.py`、`C01_*.py`、`D01_*.py`、`N01_*.py`、`R15_*.py`；`standards/{reserved_devices,safety_summary,safety_naming,safety_debug,opmode_config,user_program,pn_coupler,confirmed_ignore}.json`；`parse/lad.py` | ✅ 新增 8 条规则（A09–A12/C01/D01/N01/R15），总数 **29**；✅ 修复 LAD 星形连线 / Call 输出 / Rs 引脚 3 个解析缺陷；✅ 32 个测试文件全绿、`verify` exit 0；✅ D01 豁免清单可审计；✅ 真实工程 RF-PLC19 出报告 |
 | **B5** | **A 类前 6 项**（评审表 18/26/44/45/54/61） | `rules/impl/A13_robot_safety_outputs.py`、`N02_block_naming.py`、`C02_robot_service.py`、`G01_graph_call.py`；`R10_finish_instruction.py`（补 44）；`standards/{robot_safety_outputs,user_program_naming,robot_service,graph_call}.json` | ✅ 新增 A13/C02/G01/N02，R10 增补 44，总数 **33**；✅ RF-PLC19：8 台机器人安全输出成对、10 个站名、8 台机器人服务调用、10 个 Graph 调用均通过；✅ 36 个测试文件全绿、`verify` exit 0 |
 | **B6** | **P0-1 C03**（评审表 21/43） | `rules/impl/C03_call_pins.py`、`standards/call_pins.json`、`parse/graph.py`、`parse/lad.py` | ✅ 新增 C03，总数 **34**；✅ RF-PLC19：主 OB 调完 10 个站 Main；必填脚白名单为空时只出 info；✅ 契约外修复 Graph `Token/@Text` 与 SvCoil/IlCoil 条件（此前 403 步全“无动作”）；✅ 39 个测试文件全绿、`verify` exit 0 |
+| **B7** | **P0-2 A14**（评审表 28） | `rules/impl/A14_safety_zone_devices.py`、`standards/safety_zone_devices.json`、`tests/test_rule_A14.py` | ✅ 新增 A14，总数 **35**；✅ RF-PLC19：6 区 / 8 台机器人 / 16 个安全输出；2 条跨区 OR 判 error（RF050/RF060，符合 P0-2 用户口径）；✅ 驱动器/阀岛待 PLC13 第二工程；✅ 40 个测试文件全绿 |
+| **B8** | **P0-4 N01 扩**（评审表 30/32） | `rules/impl/N01_opmode_config.py`、`standards/opmode_config.json`、`tests/test_rule_N01.py` | ✅ 模式数量=10 校验；✅ 模式结构：10 组/80 块/560 调用，00/01/02/90 标准块齐全；✅ 报警完整性：10+10 项，每模式各一项且编号/plantIdentifier 唯一；✅ 5 处面板差异仍 error；⚠️ 四类功能信号名未给、报警文本待 HMI，只出 info |
+| **B9** | **P0-3 A06 扩**（评审表 38） | `rules/impl/A06_safety_pin_values.py`、`standards/safety_pins.json`、`tests/test_rule_A06.py` | ✅ A06 增加 `zone_scope`：安全门 DIAG/ACK/IN 通道不得跨区复用，常量取值按区一致；✅ RF-PLC19：6 区/9 个 SFDOOR，跨区复用 0、常量区不一致 0；⚠️ SFDOOR 无 zone-stop/mode 管脚，只按可得的 DIAG/ACK/通道检查；✅ 242 个测试函数全绿 |
+| **B10** | **P0-5 R16**（评审表 56） | `rules/impl/R16_robot_call_pins.py`、`standards/robot_call_pins.json`、`tests/test_rule_R16.py` | ✅ 新增 R16，总数 **36**；✅ RF-PLC19：8 台机器人、8 个控制调用、16 个故障调用、8 个消息调用；名称/车型/模式/故障必填脚全部连接；✅ 背景 DB 类型因接口 IR 未导出，只查实例名非空且为局部实例；✅ 41 个测试文件 / 250 个测试函数全绿 |
+| **B11** | **P0-6 R17**（评审表 60） | `rules/impl/R17_robot_program_chain.py`、`standards/robot_program_chain.json`、`tests/test_rule_R17.py` | ✅ 新增 R17，总数 **37**；✅ RF-PLC19：8 台机器人程序号/应答/完成四项齐全；✅ `ActualStyle` 来源、`StartSendPgno` 写入/读取、`ACKFinishServic_Active`、`DoFinishSegment`、`JobFinish/FinishSeg` 全查；✅ 42 个测试文件 / 260 个测试函数全绿 |
+| **B12** | **P0-7 G02**（评审表 63） | `rules/impl/G02_graph_steps.py`、`standards/graph_steps.json`、`tests/test_rule_G02.py` | ✅ 新增 G02，总数 **38**；✅ 空步/步号连续/孤立步/分支基数；✅ RF-PLC19：10 个 Graph，2 条 warn（RF070 步号缺 54、SimBegin/End 基数 4 vs 3）；✅ 步数范围未配置，只出 info；✅ 43 个测试文件 / 268 个测试函数全绿 |
+| **B13** | **P0-8 C04**（评审表 66/70） | `rules/impl/C04_driver_calls.py`、`standards/driver_calls.json`、`tests/test_rule_C04.py` | ✅ 新增 C04，总数 **39**；✅ RF-PLC19：61B 8 个调用/8 实例，07B 0 对象 warning；✅ PLC13：07B 7 个调用/7 实例，61B 0 对象 warning；✅ 两个工程互补覆盖 61B/07B |
+| **B14** | **P0-9 C05**（评审表 75） | `rules/impl/C05_conveyor_calls.py`、`standards/conveyor_calls.json`、`tests/test_rule_C05.py` | ✅ 新增 C05，总数 **40**；✅ RF-PLC19：7 个 StyleConvey，邻站/编号 0 违规；✅ PLC13：16 个，10/11 的 Pre_Transfer 未接，2 条 warn；⚠️ StyleConvey 无 HW_ID 管脚，硬件 ID 转人工/roller FB；✅ 45 个测试文件 / 278 个测试函数全绿 |
+| **B15** | **P1-1 T01**（评审表 19/20） | `parse/tags.py`、`rules/impl/T01_tag_classification.py`、`standards/tag_rules.json`、`tests/test_rule_T01.py` | ✅ 新增 tags 解析（29 表 / 1112 变量）与 T01，总数 **41**；✅ RF-PLC19：DI 798/DO 291/M 20/T 3，类型/地址/名称 0 违规；⚠️ FDI/FDO 0 对象 info；✅ 46 个测试文件 / 287 个测试函数全绿 |
+| **B16** | **P1-2 T02**（评审表 41/50） | `rules/impl/T02_style_valve_mapping.py`、`standards/valve_style.json`、`tests/test_rule_T02.py` | ✅ 新增 T02，总数 **42**；✅ 车型数组上界 [0..16] 6 个成员一致；✅ RF-PLC19：14 张阀岛表 / 855 变量，%I/%Q/V 0 违规；⚠️ 地址与图纸一致性人工；✅ 47 个测试文件 / 293 个测试函数全绿 |
+| **B17** | **P1-3 D02**（评审表 17） | `rules/impl/D02_prodiag_modes.py`、`standards/prodiag_d02.json`、`tests/test_rule_D02.py` | ✅ 新增 D02，总数 **43**；✅ RF-PLC19：20 个 ProDiag 实例覆盖 OPMODE01–10，PD1+ROBPD1 成对，命名/路径一致，阀岛 Merr+Mtxt 齐全；⚠️ FB 内容/报警语义人工；✅ 48 个测试文件 / 300 个测试函数全绿 |
+| **B18** | **焊装工艺 profile**（真实案例优化） | `profile.py`、`standards/profiles/{catalog,plc19_rf,plc13_ub,fe,mb,l3_front_dash_water_tank,l3_front_floor}.json`、`rules/naming.py`、`tests/test_profile.py` | ✅ `check --profile auto` 按工艺站标识自动识别 RF/UB；✅ RF/UB 已验证；FE/MB/L3 为 template，参数待导出实测；调整线不接；✅ UB profile 覆盖 5 模式、`91.UserDefine`、UB 安全区映射、子工位别名、诊断命名、GlobalDB 保持范围；✅ PLC13 由 **74 error/105 warn** 降至 **22 error/46 warn**；✅ RF 保持 **9 error/19 warn**；✅ 49 个测试文件 / 305 个测试函数全绿 |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。

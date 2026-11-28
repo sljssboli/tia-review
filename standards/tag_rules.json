@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "T01",
+  "title": "PLC 变量分类、数据类型完整性与地址重复",
+  "category": "PLC变量",
+  "checkpoints": [
+    19,
+    20
+  ],
+  "basis": "评审表 19：DI/DO/FDI/FDO/T/M 变量分类与整理；评审表 20：数据类型完整、分类正确",
+  "note": "分类按逻辑地址区（%I=DI、%Q=DO、%M=M、%T=T、%C=C）；本工程没有 FDI/FDO 安全变量表，FDI/FDO 只出 0 对象 info，不伪造。带引号的 UDT 类型视为合法。地址重复只判完全相同的 LogicalAddress，不判字节/位重叠。",
+  "allowed_types": [
+    "Bool",
+    "Byte",
+    "Word",
+    "DWord",
+    "Int",
+    "DInt",
+    "Real",
+    "LReal",
+    "Timer",
+    "Counter",
+    "Time",
+    "S5Time",
+    "String",
+    "WString",
+    "Char",
+    "Date",
+    "TimeOfDay",
+    "DateTime"
+  ],
+  "area_map": {
+    "I": "DI",
+    "Q": "DO",
+    "M": "M",
+    "T": "T",
+    "C": "C"
+  },
+  "expected_categories": [
+    "DI",
+    "DO",
+    "FDI",
+    "FDO",
+    "T",
+    "M"
+  ],
+  "max_findings": 100
+}

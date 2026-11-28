@@ -16,16 +16,28 @@ STD = {"safety_pins": {"value_rules": {
     "MUT_P": {"ENABLE": {"expect": "true"}, "STOP": {"expect": "false"},
               "DISCTIM1": {"expect": "500ms"}, "DISCTIM2": {"expect": "500ms"}}}}}
 
+STD_ZONE = {"safety_pins": {
+    "value_rules": STD["safety_pins"]["value_rules"],
+    "zone_scope": {
+        "device": "SFDOOR",
+        "zone_block_regex": r"^SafetyZone(\d{2})_In$",
+        "zone_ref_pins": {"DIAG": r"InterfaceSafeToStnd\.SafetyZone(\d{2})"},
+        "unique_pins": ["ACK", "IN1", "IN2"],
+        "constant_pins": ["ACK_NEC", "OPEN_NEC"],
+    },
+}}
 
-def _block(name, pin_values):
+
+def _block(name, pin_values, zone="01"):
     pins = {p: {"source": v, "is_const": False} for p, v in pin_values.items()}
     facts = {"part_pins": {f"{name}#1": {"name": name, "instance": "#I1", "pins": pins}}}
     net = SimpleNamespace(index=1, facts=facts, calls=[], statements=[], unsupported_parts={})
-    return SimpleNamespace(name="SafetyZone01_In", group_path="02.SafeOB", networks=[net])
+    return SimpleNamespace(name=f"SafetyZone{zone}_In", group_path="02.SafeOB", networks=[net])
 
 
-def _run(blocks):
-    return A06SafetyPinValues().check(RuleContext(standard=STD, blocks=blocks))
+def _run(blocks, standard=None):
+    return A06SafetyPinValues().check(
+        RuleContext(standard=standard or STD, blocks=blocks))
 
 
 def _warn(f):
@@ -62,6 +74,51 @@ def test_warn_when_disctim_not_500ms():
 def test_warn_when_variable_cannot_judge():
     msgs = [x.message for x in _warn(_run([_block("MUT_P", {"ENABLE": '"SomeVar"'})]))]
     assert any("无法判定" in m for m in msgs), msgs
+
+
+def test_zone_diag_cross_zone_warn():
+    b = _block("SFDOOR", {
+        "DIAG": '"InterfaceSafeToStnd.SafetyZone02Diag.X"',
+        "ACK_NEC": "TRUE", "OPEN_NEC": "FALSE"}, zone="01")
+    msgs = [x.message for x in _warn(_run([b], STD_ZONE))]
+    assert any("指向 Zone02" in m and "Zone01" in m for m in msgs), msgs
+
+
+def test_zone_ack_cross_zone_warn():
+    blocks = [
+        _block("SFDOOR", {"ACK": '"ResetShared"', "DIAG": '"InterfaceSafeToStnd.SafetyZone01Diag.X"',
+                          "ACK_NEC": "TRUE", "OPEN_NEC": "FALSE"}, zone="01"),
+        _block("SFDOOR", {"ACK": '"ResetShared"', "DIAG": '"InterfaceSafeToStnd.SafetyZone02Diag.X"',
+                          "ACK_NEC": "TRUE", "OPEN_NEC": "FALSE"}, zone="02"),
+    ]
+    msgs = [x.message for x in _warn(_run(blocks, STD_ZONE))]
+    assert any("跨区复用" in m or "多个区复用" in m for m in msgs), msgs
+
+
+def test_zone_constant_mismatch_warn():
+    blocks = [
+        _block("SFDOOR", {"ACK_NEC": "TRUE", "OPEN_NEC": "FALSE"}, zone="01"),
+        _block("SFDOOR", {"ACK_NEC": "FALSE", "OPEN_NEC": "FALSE"}, zone="02"),
+    ]
+    msgs = [x.message for x in _warn(_run(blocks, STD_ZONE))]
+    assert any("取值不一致" in m for m in msgs), msgs
+
+
+def test_zone_ok():
+    blocks = [
+        _block("SFDOOR", {
+            "ACK": '"Reset1"', "IN1": '"Ch1"', "IN2": '"Ch1"',
+            "DIAG": '"InterfaceSafeToStnd.SafetyZone01Diag.X"',
+            "ACK_NEC": "TRUE", "OPEN_NEC": "FALSE"}, zone="01"),
+        _block("SFDOOR", {
+            "ACK": '"Reset2"', "IN1": '"Ch2"', "IN2": '"Ch2"',
+            "DIAG": '"InterfaceSafeToStnd.SafetyZone02Diag.X"',
+            "ACK_NEC": "TRUE", "OPEN_NEC": "FALSE"}, zone="02"),
+    ]
+    f = _run(blocks, STD_ZONE)
+    zone_warns = [x.message for x in _warn(f) if "Zone" in x.message or "跨区" in x.message]
+    assert not zone_warns, zone_warns
+    assert any("安全门区维度" in x.message for x in f)
 
 
 if __name__ == "__main__":

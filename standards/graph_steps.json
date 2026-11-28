@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "G02",
+  "title": "Graph 步数、空步、步号连续性与分支结构",
+  "category": "Graph程序",
+  "checkpoints": [
+    63
+  ],
+  "basis": "评审表 63：Graph 步数量和分配是否符合标准（特殊工艺除外）",
+  "note": "步数范围必须由口径确认单 P0-4 给出；当前未确认，step_ranges 为空时只做结构检查并输出步数 info，不拍脑袋判 5–40。结构检查复用 parse/graph.validate。",
+  "root": "05.UserProgram",
+  "language": "GRAPH",
+  "step_ranges": {},
+  "default_range": null,
+  "exceptions": {},
+  "allow_monitor_only_steps": true,
+  "check_step_numbers": true
+}

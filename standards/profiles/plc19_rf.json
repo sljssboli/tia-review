@@ -1,0 +1,14 @@
+{
+  "name": "plc19_rf",
+  "description": "焊装车间二级后地板 RF 线（RF010–RF070）",
+  "detect": {
+    "station_prefix": "RF"
+  },
+  "display_name": "RF 二级后地板",
+  "level": "L2",
+  "process": "rear_floor",
+  "station_prefixes": [
+    "RF"
+  ],
+  "status": "validated"
+}

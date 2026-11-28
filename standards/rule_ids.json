@@ -180,15 +180,60 @@
       "title": "Graph 块必须被调用且关键管脚已连接",
       "author": "lead",
       "status": "enabled"
+    },
+    "A14": {
+      "title": "区域安全必须按安全区区分机器人/驱动器/阀岛的安全输出",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R16": {
+      "title": "机器人调用块的名称/车型/模式/故障管脚必须完善",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "R17": {
+      "title": "机器人程序号发送/应答/完成链路必须完整",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "G02": {
+      "title": "Graph 步数、空步、步号连续性与分支结构",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "C04": {
+      "title": "61B/07B 驱动器调用唯一，名称与关键管脚必须完善",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "C05": {
+      "title": "输送 FB 的邻站状态与变量编号必须完善",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "T01": {
+      "title": "PLC 变量分类、数据类型完整性与地址重复",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "T02": {
+      "title": "车型最大数量/工位名与阀岛 IO 映射",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "D02": {
+      "title": "ProDiag 按 OPMODE 细分、IDB 命名与报警类别",
+      "author": "lead",
+      "status": "enabled"
     }
   },
   "next_free": {
-    "R": "R16",
+    "R": "R18",
     "N": "N03",
-    "G": "G02",
-    "C": "C04",
-    "T": "T01",
-    "A": "A14",
-    "D": "D02"
+    "G": "G03",
+    "C": "C06",
+    "T": "T03",
+    "A": "A15",
+    "D": "D03"
   }
 }

@@ -18,6 +18,7 @@ from collections import defaultdict
 
 from ..base import Rule, RuleContext
 from ...ir import Finding
+from ..naming import station_matches
 
 
 class N02BlockNaming(Rule):
@@ -37,6 +38,7 @@ class N02BlockNaming(Rule):
         main_prefix = cfg.get("main_prefix") or "00."
         main_suffix = cfg.get("main_suffix") or "_Main"
         valve_prefixes = tuple(cfg.get("valve_prefixes") or ["30."])
+        aliases = cfg.get("station_aliases") or {}
 
         groups: dict[str, list] = defaultdict(list)
         for b in ctx.blocks:
@@ -59,7 +61,7 @@ class N02BlockNaming(Rule):
             token = m.group(1)
             stations += 1
             gname = group.split("\\")[-1]
-            bad = [b for b in bs if token not in (getattr(b, "name", "") or "")]
+            bad = [b for b in bs if not station_matches(getattr(b, "name", "") or "", token, aliases)]
             for b in bad:
                 out.append(self.finding(
                     b.name, f"块名不含本站标识 `{token}`（组：{gname}）",

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "T02",
+  "title": "车型最大数量/工位名与阀岛 IO 映射",
+  "category": "阀岛/气缸/传感器",
+  "checkpoints": [
+    41,
+    50
+  ],
+  "basis": "评审表 41：车型最大数量、工位名称；评审表 50：阀岛 IO 映射（气缸/电磁阀/感应器）",
+  "note": "车型：检查 LineStyleConveyConfig 的 StyleConvey_No_Max / WorkStyle_No_Max / Name_StyleConvey / StyleConvey 是否存在、类型与数组上界是否一致。阀岛：按 PLC tags 的 04.Valve 分组，每张阀岛表必须有 %I 输入、%Q 输出和 V 阀输出；工位名取阀岛表名，空名/重名报警。地址与图纸一致性仍需人工。",
+  "vehicle_db": "LineStyleConveyConfig",
+  "vehicle_required": {
+    "StyleConvey_No_Max": "Byte",
+    "WorkStyle_No_Max": "Byte",
+    "Name_StyleConvey": "Array",
+    "StyleConvey": "Array"
+  },
+  "array_dbs": [
+    "LineStyleConveyConfig",
+    "LineStyleConveyHMIInterface",
+    "LineStyleConveyInput",
+    "LineStyleConveyOutput",
+    "LineStyleConveyFault",
+    "LineStyleConveyRFIDOutput"
+  ],
+  "array_members": [
+    "Name_StyleConvey",
+    "StyleConvey",
+    "Style_Fault_Output"
+  ],
+  "valve_group_contains": "04.Valve",
+  "valve_min_inputs": 1,
+  "valve_min_outputs": 1,
+  "valve_output_regex": "(?i)V\\d+"
+}

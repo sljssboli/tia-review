@@ -1,0 +1,73 @@
+{
+  "name": "plc13_ub",
+  "description": "焊装车间一级车身下部 UB 线（UB040–UB080；UB055/UB065 为子工位）",
+  "detect": {
+    "station_prefix": "UB"
+  },
+  "replace": [
+    "user_program.required",
+    "safety_zone_devices.zone_devices"
+  ],
+  "opmode_config": {
+    "expected_mode_count": 5,
+    "panel_diag_regex": "^InterfaceSafeToStnd\\.SafetyZone(\\d{2})\\.Diag\\.(.+?)(?:_Diag)?$"
+  },
+  "user_program": {
+    "required": {
+      "00": "_Main",
+      "01": "_Diag",
+      "02": "_Status",
+      "91": "_UserDefine"
+    }
+  },
+  "user_program_naming": {
+    "station_aliases": {
+      "UB055": "UB050",
+      "UB065": "UB060"
+    }
+  },
+  "safety_naming": {
+    "diag_regex": "^\"InterfaceSafeToStnd\\.SafetyZone(\\d{2})\\.Diag\\.(.+?)(?:_Diag)?\"$"
+  },
+  "safety_zone_devices": {
+    "zone_devices": {
+      "02": [
+        "UB050_R03",
+        "UB050_R05",
+        "UB050NC01"
+      ],
+      "03": [
+        "UB060_R01",
+        "UB060_R02",
+        "UB060_R03",
+        "UB060_R04",
+        "UB060NC01"
+      ],
+      "04": [
+        "UB070_R01",
+        "UB070_R02",
+        "UB080_R01",
+        "UB080_R02",
+        "UB080_R03",
+        "UB080_R05",
+        "UB080NC01"
+      ]
+    },
+    "robot_device_regex": "^(?:RF|UB)\\d+(?:_R\\d+|NC\\d+)$",
+    "non_robot_coverage": true
+  },
+  "vehicle_retention": {
+    "match": {
+      "tags": [
+        "SW.Blocks.GlobalDB"
+      ]
+    }
+  },
+  "display_name": "UB 一级车身下部",
+  "level": "L1",
+  "process": "underbody",
+  "station_prefixes": [
+    "UB"
+  ],
+  "status": "validated"
+}

@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
 
 from ..base import Rule, RuleContext
 from ...ir import Finding
@@ -48,10 +49,10 @@ def _ms_value(text) -> float | None:
 
 class A06SafetyPinValues(Rule):
     id = "A06"
-    title = "安全设备系统块关键常量管脚取值必须符合标准"
+    title = "安全设备系统块关键常量管脚取值与安全门区维度必须符合标准"
     level = "warn"
-    checkpoints = [22, 23, 24]
-    basis = "《02.SafeOB 安全程序解析》A09：ESTOP1.ACK_NEC / SFDOOR.OPEN_NEC / MUT_P.ENABLE/STOP/DISCTIM 的标准取值"
+    checkpoints = [22, 23, 24, 38]
+    basis = "《02.SafeOB 安全程序解析》A09：ESTOP1.ACK_NEC / SFDOOR.OPEN_NEC / MUT_P.ENABLE/STOP/DISCTIM 取值；评审表 38：安全门按安全区区分"
     author = "lead"
     status = "enabled"
     category = "安全程序"
@@ -111,4 +112,83 @@ class A06SafetyPinValues(Rule):
                 f"核对安全系统块常量管脚 {checked} 个，符合 {checked - bad - unknown} 个，"
                 f"不符合 {bad} 个，无法判定 {unknown} 个",
                 level="info", evidence="按 safety_pins.json 的 value_rules 逐项核对"))
+        out.extend(self._zone_scope(ctx, cfg))
+        return out
+
+    def _zone_scope(self, ctx: RuleContext, cfg: dict) -> list[Finding]:
+        """38 的区维度：安全门 DIAG/ACK/通道不得跨区复用，常量取值要按区一致。"""
+        zcfg = cfg.get("zone_scope") or {}
+        if not zcfg:
+            return []
+        device = zcfg.get("device") or "SFDOOR"
+        zone_rx = re.compile(zcfg.get("zone_block_regex") or r"^SafetyZone(\d{2})_In$")
+        refs = zcfg.get("zone_ref_pins") or {}
+        uniq = zcfg.get("unique_pins") or []
+        consts = zcfg.get("constant_pins") or []
+
+        out: list[Finding] = []
+        doors = 0
+        zones: set[str] = set()
+        used: dict[tuple[str, str], set[str]] = defaultdict(set)
+        values: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+        for blk in getattr(ctx, "blocks", []) or []:
+            m = zone_rx.match(getattr(blk, "name", "") or "")
+            if not m:
+                continue
+            zone = m.group(1)
+            for net, name, inst, pins in iter_part_pins(blk):
+                if name != device:
+                    continue
+                doors += 1
+                zones.add(zone)
+                inst_name = clean_instance(inst)
+                for pin, pat in refs.items():
+                    src = (pins.get(pin) or {}).get("source") or ""
+                    ref = re.search(pat, src)
+                    if not ref:
+                        out.append(self.finding(
+                            getattr(blk, "name", ""),
+                            f"{device} 实例 {inst_name} 的 `{pin}`={src or '未接线'} 未指向安全区",
+                            level="warn", network=net, evidence="38 区维度"))
+                    elif ref.group(1) != zone:
+                        out.append(self.finding(
+                            getattr(blk, "name", ""),
+                            f"{device} 实例 {inst_name} 的 `{pin}` 指向 Zone{ref.group(1)}，"
+                            f"与所在 Zone{zone} 不一致",
+                            level="warn", network=net, evidence=src))
+                for pin in uniq:
+                    src = (pins.get(pin) or {}).get("source") or ""
+                    if src:
+                        used[(pin, _norm(src))].add(zone)
+                for pin in consts:
+                    src = (pins.get(pin) or {}).get("source") or ""
+                    if src:
+                        values[pin][zone].add(_norm(src))
+
+        if doors == 0:
+            return out + [self.finding(
+                "全工程", f"未识别到 {device} 安全门实例，区维度无法判定", level="warn")]
+
+        cross = 0
+        for (pin, src), zs in sorted(used.items()):
+            if len(zs) > 1:
+                cross += 1
+                out.append(self.finding(
+                    "全工程", f"{device}.{pin} 在多个区复用：`{src}` → Zone"
+                    + "、Zone".join(sorted(zs)),
+                    level="warn", evidence="同一外部管脚不得跨区复用"))
+        mismatch = 0
+        for pin, by_zone in sorted(values.items()):
+            allv = set().union(*by_zone.values()) if by_zone else set()
+            if len(allv) > 1:
+                mismatch += 1
+                out.append(self.finding(
+                    "全工程", f"{device}.{pin} 在不同区取值不一致："
+                    + "；".join(f"Zone{z}={sorted(v)}" for z, v in sorted(by_zone.items())),
+                    level="warn", evidence="38 区维度"))
+        out.append(self.finding(
+            "全工程",
+            f"安全门区维度：{len(zones)} 个区、{doors} 个 {device}；"
+            f"跨区复用 {cross} 个、常量区不一致 {mismatch} 个",
+            level="info", evidence="按 safety_pins.json 的 zone_scope"))
         return out

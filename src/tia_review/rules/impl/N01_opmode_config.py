@@ -13,13 +13,19 @@ DryRun 互锁的对应关系。本规则检查：
      非 false 的 `allPermOk` 也必须指向同一安全区；
   5. 报警/警告：`plantIdentifier` 与模式号一致，文本列表项按 100+m / 150+m 连续；
   6. DryRun：同一个 `*DryRunInterlock` 被多个网络赋值时，可选检查后续网络是否自引用
-     （`check_dryrun_overwrite`，默认关闭；VU01/VU02 互为备用时最后一段覆盖是有意的）。
+     （`check_dryrun_overwrite`，默认关闭；VU01/VU02 互为备用时最后一段覆盖是有意的）；
+  7. 模式数量：`expected_mode_count`（RF-PLC19=10）必须与实际模式数一致；
+  8. 模式功能结构：每个模式在 `05.UserProgram\\OPModeNN` 下必须有程序组，
+     且含 `00._Main / 01._Diag / 02._Status / 90._UserDefine`；四类功能信号名未确认，
+     只做结构检查并输出 info，不伪造“功能完整”；
+  9. 报警完整性：每模式 100+m/150+m 各一项；报警/警告项编号与 `plantIdentifier` 唯一；
+     文本内容不在 PLC 导出中，文本唯一性待 HMI 文本列表（只输出 info，不静默）。
 """
 
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from ..base import Rule, RuleContext
 from ...ir import Finding
@@ -27,10 +33,10 @@ from ...ir import Finding
 
 class N01OpmodeConfig(Rule):
     id = "N01"
-    title = "模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性"
+    title = "模式区配置：模式数量/面板/安全/报警完整性与 DryRun 一致性"
     level = "error"
-    checkpoints = [31]
-    basis = "SICAR 模式区模板：模式/面板编号对应、启动按钮面板集合、安全区映射、DryRun 自引用累加"
+    checkpoints = [30, 31, 32]
+    basis = "评审表 30/31/32：模式数量与功能结构、面板映射、安全区映射、报警完备性、DryRun 自引用累加"
     author = "lead"
     status = "enabled"
     category = "模式区配置"
@@ -43,6 +49,10 @@ class N01OpmodeConfig(Rule):
         dry_key = cfg.get("dryrun_key") or "DryRunInterlock"
         alarm_base = int(cfg.get("alarm_base") or 100)
         warn_base = int(cfg.get("warn_base") or 150)
+        expected_count = int(cfg.get("expected_mode_count") or 0)
+        check_structure = bool(cfg.get("check_mode_structure", False))
+        check_alarm = bool(cfg.get("check_alarm_completeness", False))
+        panel_diag_rx = cfg.get("panel_diag_regex") or r'InterfaceSafeToStnd\.SafetyZone(\d{2})Diag\.(.+)_Diag$'
 
         target = None
         for blk in ctx.blocks:
@@ -71,6 +81,10 @@ class N01OpmodeConfig(Rule):
         if nums[0] != 1 or miss:
             out.append(self.finding(
                 bname, f"模式编号不连续：{nums}；缺少 {miss}", level="error"))
+        if expected_count and len(modes) != expected_count:
+            out.append(self.finding(
+                bname, f"模式数量 {len(modes)} 与确认标准 {expected_count} 不一致",
+                level="error", evidence="standards/opmode_config.json 的 expected_mode_count"))
         for m, info in sorted(modes.items()):
             raw = info["opmodeNo"]
             val = self._num(raw)
@@ -93,6 +107,8 @@ class N01OpmodeConfig(Rule):
         out.append(self.finding(
             bname, f"识别模式 {len(modes)} 个：{', '.join(f'{m:02d}' for m in sorted(modes))}",
             level="info"))
+        if check_structure:
+            out.extend(self._mode_structure(ctx, modes, bname))
 
         # 2/4. 面板调用
         panels, panel_err = self._panels(stmts, panel_fb)
@@ -105,7 +121,7 @@ class N01OpmodeConfig(Rule):
                     level="error", network=p["net"]))
         estop_zone = self._estop_zones(ctx)
         for p in panels:
-            dm = re.match(r'InterfaceSafeToStnd\.SafetyZone(\d{2})Diag\.(.+)_Diag$', p["estop"])
+            dm = re.match(panel_diag_rx, p["estop"])
             if not dm:
                 out.append(self.finding(
                     bname, f"面板急停诊断格式异常：{p['estop']}", level="error", network=p["net"]))
@@ -141,13 +157,14 @@ class N01OpmodeConfig(Rule):
             if not m or not it:
                 continue
             item = int(it.group(1))
+            rec = (int(m.group(2)), item, net, m.group(1))
             if 100 <= item < warn_base:
-                alarm_items.append((int(m.group(2)), item, net))
+                alarm_items.append(rec)
             else:
-                warn_items.append((int(m.group(2)), item, net))
+                warn_items.append(rec)
         for label, items, base in (("报警", alarm_items, alarm_base),
                                    ("警告", warn_items, warn_base)):
-            for mode, item, net in items:
+            for mode, item, net, _plant in items:
                 if item != base + mode:
                     out.append(self.finding(
                         bname, f"模式 {mode:02d} 的{label}文本项 {item} 不等于 {base + mode}",
@@ -164,6 +181,8 @@ class N01OpmodeConfig(Rule):
         out.append(self.finding(
             bname, f"报警文本项 {len(alarm_items)} 个、警告文本项 {len(warn_items)} 个",
             level="info"))
+        if check_alarm:
+            out.extend(self._alarm_completeness(modes, alarm_items, warn_items, cfg, bname))
 
         # 6. DryRun 覆盖（项目口径可关闭：VU01/VU02 可能互为备用，最后一段有意覆盖）
         if cfg.get("check_dryrun_overwrite", True):
@@ -176,6 +195,84 @@ class N01OpmodeConfig(Rule):
         return out
 
     # ---------------- helpers ----------------
+    def _mode_structure(self, ctx, modes, bname) -> list[Finding]:
+        user_cfg = ctx.standard.get("user_program") or {}
+        root = user_cfg.get("root") or "05.UserProgram"
+        required = user_cfg.get("required") or {
+            "00": "_Main", "01": "_Diag", "02": "_Status", "90": "_UserDefine"}
+        groups: dict[int, list] = defaultdict(list)
+        for blk in getattr(ctx, "blocks", []) or []:
+            group = getattr(blk, "group_path", "") or ""
+            if not group.startswith(root):
+                continue
+            m = re.search(r"OPMode(\d{2})", group)
+            if m:
+                groups[int(m.group(1))].append(blk)
+
+        out: list[Finding] = []
+        total_blocks = total_calls = 0
+        for mode in sorted(modes):
+            bs = groups.get(mode, [])
+            if not bs:
+                out.append(self.finding(
+                    bname, f"模式 {mode:02d} 在 {root} 下没有程序组",
+                    level="error", evidence="模式配置存在，但用户程序组缺失"))
+                continue
+            total_blocks += len(bs)
+            calls = sum(len(getattr(net, "calls", []) or [])
+                        for b in bs for net in getattr(b, "networks", []) or [])
+            total_calls += calls
+            missing = [f"{p}{s}" for p, s in required.items()
+                       if not any((getattr(b, "name", "") or "").startswith(p)
+                                  and (getattr(b, "name", "") or "").endswith(s)
+                                  for b in bs)]
+            if missing:
+                out.append(self.finding(
+                    bname, f"模式 {mode:02d} 程序组缺少标准块：" + "、".join(missing),
+                    level="error", evidence=f"用户程序组 {root}\\OPMode{mode:02d}"))
+            if calls == 0:
+                out.append(self.finding(
+                    bname, f"模式 {mode:02d} 程序组没有任何调用", level="warn",
+                    evidence="模式功能可能只是空壳"))
+        out.append(self.finding(
+            bname,
+            f"模式功能结构：{len(modes)} 个模式、{total_blocks} 个块、{total_calls} 个调用；"
+            "启动/复位/停止/DryRun 四类功能未给信号名，只做结构检查",
+            level="info"))
+        return out
+
+    def _alarm_completeness(self, modes, alarm_items, warn_items, cfg, bname) -> list[Finding]:
+        out: list[Finding] = []
+        for mode in sorted(modes):
+            a = [x for x in alarm_items if x[0] == mode]
+            w = [x for x in warn_items if x[0] == mode]
+            if len(a) != 1:
+                out.append(self.finding(
+                    bname, f"模式 {mode:02d} 的报警文本项数量为 {len(a)}，应为 1",
+                    level="error", evidence="100+m 段每模式一项"))
+            if len(w) != 1:
+                out.append(self.finding(
+                    bname, f"模式 {mode:02d} 的警告文本项数量为 {len(w)}，应为 1",
+                    level="error", evidence="150+m 段每模式一项"))
+        for label, items in (("报警", alarm_items), ("警告", warn_items)):
+            nums = [x[1] for x in items]
+            dup = sorted(n for n, c in Counter(nums).items() if c > 1)
+            if dup:
+                out.append(self.finding(
+                    bname, f"{label}文本项编号重复：{dup}", level="error",
+                    evidence="每模式必须有唯一编号"))
+            plants = [x[3] for x in items]
+            dup_p = sorted(p for p, c in Counter(plants).items() if c > 1)
+            if dup_p:
+                out.append(self.finding(
+                    bname, f"{label} plantIdentifier 重复：{dup_p}", level="error",
+                    evidence="OPModeNN 必须与模式一一对应"))
+        if cfg.get("alarm_text_unique", True):
+            out.append(self.finding(
+                bname, "报警文本内容不在 PLC 导出中：当前只查编号/plantIdentifier 唯一，"
+                       "文本唯一性待 HMI 文本列表", level="info"))
+        return out
+
     @staticmethod
     def _modes(stmts, mode_fb):
         modes = {}

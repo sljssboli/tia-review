@@ -22,6 +22,8 @@ class RuleContext:
     export_root: Optional[Path] = None
     dbs: list[Any] = field(default_factory=list)  # list[parse.dbview.DbInfo]，由 loader 注入
     blocks: list[Any] = field(default_factory=list)  # list[ir.Block]，由 loader 注入
+    tags: list[Any] = field(default_factory=list)  # list[dict] 变量表，由 loader 注入
+    profile: str = "default"  # 项目 profile 名（plc19_rf / plc13_ub / default）
     capabilities: set[str] = field(default_factory=set)
 
     def retention(self, key: str) -> dict:

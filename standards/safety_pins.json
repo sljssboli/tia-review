@@ -3,33 +3,89 @@
   "standard": "《02.SafeOB 安全程序解析》③：ESTOP1 / SFDOOR / MUT_P 必填管脚与常量取值",
   "id": "A05/A06",
   "title": "安全设备系统块必填管脚完整、关键常量符合标准",
-  "checkpoints": [22, 23, 24],
+  "checkpoints": [
+    22,
+    23,
+    24,
+    38
+  ],
   "basis": "A05/A06/A07/A08 安全设备块管脚不完善；A09 安全块常量管脚取值不符合标准",
-  "note": "QBAD_IN/QBAD_MUT 在实测工程中接 F-DI 的 QBAD 信号而非常量 0，故只要求接线、不强制常量",
+  "note": "QBAD_IN/QBAD_MUT 在实测工程中接 F-DI 的 QBAD 信号而非常量 0，故只要求接线、不强制常量 2026-11-28 用户确认 P0-3（38）：安全门按区区分 DIAG/ACK/通道，跨区复用按违规；SFDOOR 无 zone-stop/mode 管脚，本工程按可得的 DIAG/ACK/通道检查。",
   "system_blocks": {
     "ESTOP1": {
-      "required": ["E_STOP", "ACK_NEC", "ACK", "TIME_DEL"]
+      "required": [
+        "E_STOP",
+        "ACK_NEC",
+        "ACK",
+        "TIME_DEL"
+      ]
     },
     "SFDOOR": {
-      "required": ["IN1", "IN2", "QBAD_IN1", "QBAD_IN2", "OPEN_NEC", "ACK_NEC", "ACK"]
+      "required": [
+        "IN1",
+        "IN2",
+        "QBAD_IN1",
+        "QBAD_IN2",
+        "OPEN_NEC",
+        "ACK_NEC",
+        "ACK"
+      ]
     },
     "MUT_P": {
-      "required": ["FREE", "ENABLE", "QBAD_MUT", "ACK", "DISCTIM1", "DISCTIM2", "STOP"]
+      "required": [
+        "FREE",
+        "ENABLE",
+        "QBAD_MUT",
+        "ACK",
+        "DISCTIM1",
+        "DISCTIM2",
+        "STOP"
+      ]
     }
   },
   "value_rules": {
     "ESTOP1": {
-      "ACK_NEC": {"expect": "true"}
+      "ACK_NEC": {
+        "expect": "true"
+      }
     },
     "SFDOOR": {
-      "ACK_NEC": {"expect": "true"},
-      "OPEN_NEC": {"expect": "false"}
+      "ACK_NEC": {
+        "expect": "true"
+      },
+      "OPEN_NEC": {
+        "expect": "false"
+      }
     },
     "MUT_P": {
-      "ENABLE": {"expect": "true"},
-      "STOP": {"expect": "false"},
-      "DISCTIM1": {"expect": "500ms"},
-      "DISCTIM2": {"expect": "500ms"}
+      "ENABLE": {
+        "expect": "true"
+      },
+      "STOP": {
+        "expect": "false"
+      },
+      "DISCTIM1": {
+        "expect": "500ms"
+      },
+      "DISCTIM2": {
+        "expect": "500ms"
+      }
     }
+  },
+  "zone_scope": {
+    "device": "SFDOOR",
+    "zone_block_regex": "^SafetyZone(\\d{2})_In$",
+    "zone_ref_pins": {
+      "DIAG": "InterfaceSafeToStnd\\.SafetyZone(\\d{2})"
+    },
+    "unique_pins": [
+      "ACK",
+      "IN1",
+      "IN2"
+    ],
+    "constant_pins": [
+      "ACK_NEC",
+      "OPEN_NEC"
+    ]
   }
 }

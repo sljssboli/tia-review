@@ -1,0 +1,49 @@
+{
+  "name": "mb",
+  "display_name": "MB 白车身主线",
+  "description": "白车身主线：侧围合拼、OPENGATE 柔性切换、顶盖安装、涂胶、门槛/shotgun、翼子板、大灯支架、四门铰链。待 MB 项目导出后补实测参数。",
+  "level": "L2",
+  "process": "mainline",
+  "station_prefixes": ["MB"],
+  "status": "template",
+  "processes": [
+    "side_wall_framing",
+    "opengate_flexible_switching",
+    "roof_installation",
+    "gluing",
+    "rocker_shotgun",
+    "fender",
+    "headlamp_bracket",
+    "door_hinge"
+  ],
+  "unknown_parameters": [
+    "expected_mode_count",
+    "user_define_number",
+    "safety_zone_devices",
+    "call_pin_whitelist",
+    "opengate_zone_map"
+  ],
+  "replace": [
+    "user_program.required",
+    "safety_zone_devices.zone_devices",
+    "call_pins.pin_whitelist"
+  ],
+  "overrides": {
+    "opmode_config": {
+      "expected_mode_count": 0
+    },
+    "user_program": {
+      "required": {
+        "00": "_Main",
+        "01": "_Diag",
+        "02": "_Status"
+      }
+    },
+    "safety_zone_devices": {
+      "zone_devices": {}
+    },
+    "call_pins": {
+      "pin_whitelist": {}
+    }
+  }
+}

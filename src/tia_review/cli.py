@@ -17,6 +17,7 @@ EXIT_OK = 0
 EXIT_WARN = 1
 EXIT_ARGS = 2
 EXIT_FATAL = 3
+EXIT_ERROR = 4
 
 
 def _fail(msg: str, code: int = EXIT_ARGS) -> int:
@@ -170,6 +171,8 @@ def _load_standard() -> dict:
 
 def cmd_check(args: argparse.Namespace) -> int:
     from .parse import dbview
+    from .parse import tags as tags_mod
+    from . import profile as profile_mod
     from .rules import categories as cats
     from .rules import registry as rule_registry
     from .rules.base import RuleContext
@@ -205,6 +208,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     standard = _load_standard()
     dbs = list(dbview.iter_dbs(root))
+    tags = tags_mod.parse_tags(root)
     if not dbs:
         return _fail("导出目录里没有解析到任何 DB", EXIT_FATAL)
 
@@ -216,8 +220,15 @@ def cmd_check(args: argparse.Namespace) -> int:
         if b is not None:
             blks.append(b)
 
+    try:
+        standard, profile_name = profile_mod.apply(
+            standard, getattr(args, "profile", "auto"), blks, str(root))
+    except FileNotFoundError as exc:
+        return _fail(str(exc), EXIT_ARGS)
+    profile_state = profile_mod.status(profile_name) if profile_name != "default" else "default"
     ctx = RuleContext(standard=standard, export_root=root, dbs=dbs, blocks=blks,
-                      capabilities={"db", "lad", "stl", "scl", "graph"})
+                      tags=tags, profile=profile_name,
+                      capabilities={"db", "lad", "stl", "scl", "graph", "tags"})
     rules = rule_registry.filter_rules(
         rule_registry.discover(), only=args.only, status=args.status, author=args.author,
         categories=include, exclude_categories=exclude,
@@ -259,6 +270,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         "",
         f"- 导出目录：`{root}`",
         f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",
+        f"- 项目 profile：**{profile_name}**（{profile_state}）",
         f"- 运行规则：{len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）",
         f"- 结论：错误 **{by_level['error']}** / 警告 **{by_level['warn']}** / 提示 **{by_level['info']}**",
         "",
@@ -275,6 +287,7 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     if not args.quiet:
         print(f"扫描 DB : {len(dbs)}")
+        print(f"Profile : {profile_name} ({profile_state})")
         print(f"规则    : {len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）")
         print(f"结论    : 错误 {by_level['error']} / 警告 {by_level['warn']} / 提示 {by_level['info']}")
         print(f"报告    : {out_dir / 'check-report.md'}")
@@ -283,7 +296,9 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     if failed:
         return EXIT_FATAL
-    return EXIT_WARN if by_level["error"] or by_level["warn"] else EXIT_OK
+    if by_level["error"]:
+        return EXIT_ERROR
+    return EXIT_WARN if by_level["warn"] else EXIT_OK
 
 
 # --------------------------------------------------------------------------
@@ -414,6 +429,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="排除这些分类（可重复/逗号分隔）")
     p.add_argument("--list-categories", action="store_true",
                    help="列出 16 个规则分类及规则数（不跑检查）")
+    p.add_argument("--profile", default="auto",
+                   help="项目标准 profile；auto 按 +RF/+UB 识别；也可用 rf/ub/fe/mb/l3_front_dash_water_tank/l3_front_floor")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_check)
 

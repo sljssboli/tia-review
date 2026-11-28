@@ -1,0 +1,83 @@
+{
+  "version": 2,
+  "workshop": "焊装车间",
+  "description": "按工艺段/层级组织 project profile；调整线不接，不建 profile。",
+  "excluded": [
+    {
+      "name": "调整线",
+      "reason": "公司不接调整线工艺"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "plc19_rf",
+      "label": "RF 二级后地板",
+      "level": "L2",
+      "process": "rear_floor",
+      "station_prefixes": ["RF"],
+      "path_regex": "(?i)(RF|后地板)",
+      "auto_detect": true,
+      "status": "validated"
+    },
+    {
+      "id": "plc13_ub",
+      "label": "UB 一级车身下部",
+      "level": "L1",
+      "process": "underbody",
+      "station_prefixes": ["UB"],
+      "path_regex": "(?i)(UB|车身下部|underbody)",
+      "auto_detect": true,
+      "status": "validated"
+    },
+    {
+      "id": "fe",
+      "label": "FE 二级机舱",
+      "level": "L2",
+      "process": "engine_bay",
+      "station_prefixes": ["FE"],
+      "path_regex": "(?i)(FE|机舱|engine.?bay)",
+      "auto_detect": false,
+      "status": "template"
+    },
+    {
+      "id": "mb",
+      "label": "MB 白车身主线",
+      "level": "L2",
+      "process": "mainline",
+      "station_prefixes": ["MB"],
+      "path_regex": "(?i)(MB|白车身主线|主线|opengate)",
+      "auto_detect": false,
+      "status": "template",
+      "processes": [
+        "side_wall_framing",
+        "opengate_flexible_switching",
+        "roof_installation",
+        "gluing",
+        "rocker_shotgun",
+        "fender",
+        "headlamp_bracket",
+        "door_hinge"
+      ]
+    },
+    {
+      "id": "l3_front_dash_water_tank",
+      "label": "L3 前挡板+水箱框架小岛",
+      "level": "L3",
+      "process": "front_dash_water_tank_island",
+      "station_prefixes": ["FD", "WT"],
+      "path_regex": "(?i)(前挡板|水箱|dash|water.?tank|小岛)",
+      "auto_detect": false,
+      "status": "template"
+    },
+    {
+      "id": "l3_front_floor",
+      "label": "L3 前地板制造",
+      "level": "L3",
+      "process": "front_floor",
+      "station_prefixes": ["FF"],
+      "path_regex": "(?i)(前地板|front.?floor)",
+      "auto_detect": false,
+      "status": "template"
+    }
+  ]
+}

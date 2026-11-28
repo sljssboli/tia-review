@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "C05",
+  "title": "输送 FB 的邻站状态与变量编号必须完善",
+  "category": "输送/驱动器",
+  "checkpoints": [
+    75
+  ],
+  "basis": "评审表 75：输送功能块的外部管脚填写是否正确（硬件 ID、相邻工位状态、变量编号等）",
+  "note": "LQrcar_StyleConvey 模板没有 HW_ID 管脚，硬件 ID 只能由 roller/updown FB 或图纸人工确认；本规则检查 Transfer_In/Out、Cycle_Complete、Actual、Transfer、Pre_Transfer（邻站）已连接，且变量编号与实例下标一致。RF-PLC19 有 7 个 StyleConvey，PLC13 有 16 个（其中 10/11 的 Pre_Transfer 未接）。",
+  "fb": "LQrcar_StyleConvey",
+  "required_pins": [
+    "Transfer_In",
+    "Transfer_Out",
+    "Cycle_Complete",
+    "Actual",
+    "Transfer",
+    "Pre_Transfer"
+  ],
+  "instance_regex": "StyleConvey\\[(\\d+)\\]",
+  "index_pins": [
+    "Transfer_In",
+    "Transfer_Out"
+  ],
+  "hmi_pins": [
+    "Actual",
+    "Transfer"
+  ],
+  "hardware_pin": "HW_ID"
+}

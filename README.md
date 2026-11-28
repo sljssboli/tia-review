@@ -10,9 +10,9 @@
 
 | 项 | 数值 |
 |---|---|
-| 规则 | **34 条**（`A01–A13`、`C01–C03`、`D01`、`G01`、`N01–N02`、`R01–R12`（R13 未使用）、`R14`、`R15`） |
+| 规则 | **43 条**（`A01–A14`、`C01–C05`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
 | 规则分类 | **16 类**，支持 include / exclude 开关 |
-| 测试 | **39 个测试文件**，全部通过 |
+| 测试 | **49 个测试文件 / 305 个测试函数**，全部通过 |
 | 依赖 | **零第三方依赖**（仅 Python 标准库） |
 | 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
 | 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
@@ -111,6 +111,7 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | `tia-review report --model <model> --out <rpt>` | 生成覆盖率与缺口报告 |
 | `tia-review verify --model <model> --golden <json>` | 与解析基线逐项断言 |
 | `tia-review check --in <导出目录> --out <rpt>` | 跑规则，输出 MD/CSV |
+| `tia-review check ... --profile <auto\|plc19_rf\|plc13_ub>` | 按工程 profile 套用对应标准（默认 auto） |
 | `tia-review rules [--md]` | 列出规则或生成 `rules.md` |
 | `tia-review newrule <ID> ...` | 生成规则三件套骨架 |
 
@@ -129,7 +130,35 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 
 ---
 
-## 规则清单（34 条）
+## 项目 profile（按焊装工艺段）
+
+profile 按焊装车间的工艺段/层级组织，不是按 PLC 编号组织：
+
+| profile | 适用 | 关键覆盖 |
+|---|---|---|
+| `plc19_rf` | L2 二级后地板 | 10 个 OPMODE、`90.*_UserDefine`、RF 安全区映射 |
+| `plc13_ub` | L1 一级车身下部 | 5 个 OPMODE、`91.*_UserDefine`、UB 安全区映射、`UB055/UB065` 子工位 |
+| `fe` | L2 二级机舱 | template：模式数/安全区/白名单待 FE 导出实测 |
+| `mb` | L2 白车身主线 | template：侧围合拼、OPENGATE、顶盖、涂胶、门槛/shotgun、翼子板、大灯支架、四门铰链 |
+| `l3_front_dash_water_tank` | L3 前挡板+水箱框架小岛 | template：待实测 |
+| `l3_front_floor` | L3 前地板制造 | template：待实测 |
+| `none` | 对比/调试 | 不套 profile，使用 `standards/` 默认值 |
+
+> 调整线公司不接，不建 profile；`standards/profiles/catalog.json` 的 `excluded` 已登记。
+> `auto` 只自动识别已验证的 RF/UB；FE/MB/L3 在参数补齐前需显式 `--profile fe` 等。
+
+```powershell
+# 默认自动识别
+python -m tia_review check --in ..\导出-V19-PLC13 --out rpt
+
+# 强制指定 / 关闭
+python -m tia_review check --in ..\导出-V19-PLC13 --out rpt --profile plc13_ub
+python -m tia_review check --in ..\导出-V19-PLC13 --out rpt --profile none
+```
+
+profile 文件在 `standards/profiles/*.json`，只覆盖 `standards/` 的标准段（模式数、UserDefine、安全区映射、命名归一化、保持范围），**不改规则代码**。
+
+## 规则清单（43 条）
 
 | ID | 分类 | 规则 | 级别 |
 |---|---|---|---|
@@ -138,7 +167,7 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | A03 | 安全程序 | 安全框架块与接口数据块齐全 | error |
 | A04 | 安全程序 | 安全区调用链完整（_Call→In/Out，主块→全部 _Call） | error |
 | A05 | 安全程序 | ESTOP1/SFDOOR/MUT_P 必填管脚完整 | error |
-| A06 | 安全程序 | 系统块关键常量管脚取值符合标准 | warn |
+| A06 | 安全程序 | 系统块关键常量管脚取值 + 安全门按安全区区分 | warn |
 | A07 | 安全程序 | 安全接口转换块 FC9900/FC9901 被调用 | warn |
 | A08 | 安全程序 | 安全区输出块包含 `*_Safety_Power` | error |
 | A09 | 安全程序 | 模板预留安全设备开关：未启用不检查，启用后必须实现 | info |
@@ -146,12 +175,19 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | A11 | 安全程序 | 实例名 / DB 成员 / 诊断成员对应 | warn |
 | A12 | 安全程序 | 安全程序内不得引用通用调试/屏蔽位 | warn |
 | A13 | 安全程序 | 机器人急停/安全门安全输出必须成对且已赋值 | error |
+| A14 | 安全程序 | 区域安全必须按安全区区分机器人/驱动器/阀岛的安全输出 | error |
 | C01 | 程序块调用 | 用户程序站结构：Main 调完本组块、无孤儿、编号对应 | error |
 | C02 | 机器人程序 | 机器人块必须调用机器人服务程序 | warn |
-| C03 | 程序块调用 | OB/站 Main 调用完整；被调块必填管脚已连接（白名单待确认，当前只出 info） | info |
+| C03 | 程序块调用 | OB/站 Main 调用完整；被调块必填管脚已连接（9 个站级核心脚） | info |
+| C04 | 输送/驱动器 | 61B/07B 驱动器调用唯一、名称/关键管脚完善 | warn |
+| C05 | 输送/驱动器 | 输送 FB 邻站状态/变量编号完善 | warn |
+| T01 | PLC变量 | PLC 变量分类、类型完整性、地址重复 | warn |
+| T02 | 阀岛/气缸/传感器 | 车型最大数量/工位名、阀岛 IO 映射 | warn |
 | D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn |
+| D02 | 报警与ProDiag | ProDiag 按 OPMODE 细分、IDB 命名、报警类别 | warn |
 | G01 | Graph程序 | Graph 块必须被调用且关键管脚已连接 | error |
-| N01 | 模式区配置 | 模式号/面板映射/安全映射/DryRun 互锁一致 | error |
+| G02 | Graph程序 | Graph 步数/空步/步号连续性/分支结构 | warn |
+| N01 | 模式区配置 | 模式数量/面板映射/安全映射/报警完整性/DryRun 一致 | error |
 | N02 | 命名与结构 | 用户程序块名必须含本站/设备标识 | error |
 | R01 | 断电保持 | 工位 MainDB 完成记忆保持信号必须断电保持 | error |
 | R02 | 断电保持 | Graph 背景 DB 除白名单外必须断电保持 | error |
@@ -167,6 +203,8 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | R12 | 机器人程序 | `Tool_NO` 位定义 | warn |
 | R14 | 机器人程序 | 机器人干涉区一对一 | error |
 | R15 | 硬件组态/网络 | PN/PN 耦合器：网络位置、LADDR、DP_DP_ID 成对 | error |
+| R16 | 机器人程序 | 机器人调用块的名称/车型/模式/故障管脚完善 | warn |
+| R17 | 机器人程序 | 机器人程序号发送/应答/完成链路完整 | warn |
 
 完整元数据（评审项、作者、依赖）见 [`rules.md`](rules.md)。
 
@@ -241,7 +279,7 @@ src/tia_review/
 
 standards/              规则常量（块号、管脚、分类、豁免清单、PN/PN 规则）
 tools/                  只读导出脚本（PowerShell 5.1）
-tests/                  39 个测试文件（规则正反例 + LAD 连线 + Graph 动作 + 分类）
+tests/                  49 个测试文件（规则正反例 + LAD 连线 + Graph 动作 + 分类）
 goldens/                解析基线
 评审表分析-20261128/    100 项评审表覆盖矩阵、A2 执行计划/台账、P0 五份口径确认单
 需求池.md               阶段 C 需求（工艺信息采集 UI / 安全区相邻关系）

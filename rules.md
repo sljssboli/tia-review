@@ -7,7 +7,7 @@
 | A03 | 安全程序 | 安全框架块与接口数据块必须齐全 | error | 21/29 | enabled | lead | lad |
 | A04 | 安全程序 | 安全区调用链必须完整（_Call 调本区 In/Out，SafetyMain_Rtg1 调全部 _Call） | error | 27 | enabled | lead | lad |
 | A05 | 安全程序 | 安全设备系统块（ESTOP1/SFDOOR/MUT_P）必填管脚必须完整 | error | 22/23/24 | enabled | lead | lad |
-| A06 | 安全程序 | 安全设备系统块关键常量管脚取值必须符合标准 | warn | 22/23/24 | enabled | lead | lad |
+| A06 | 安全程序 | 安全设备系统块关键常量管脚取值与安全门区维度必须符合标准 | warn | 22/23/24/38 | enabled | lead | lad |
 | A07 | 安全程序 | 安全接口转换块（FC9900/FC9901）必须被调用 | warn | 29 | enabled | lead | lad |
 | A08 | 安全程序 | 安全区输出块必须包含安全 24V 输出（*_Safety_Power） | error | 28 | enabled | lead | lad |
 | A09 | 安全程序 | 模板预留安全设备开关：未启用不检查，启用后必须实现 | info | 28 | enabled | lead | lad |
@@ -15,12 +15,17 @@
 | A11 | 安全程序 | 安全系统块实例名、DB 成员名、诊断成员名必须对应 | warn | 22 | enabled | lead | lad |
 | A12 | 安全程序 | 安全程序内不得引用通用调试/屏蔽位 | warn | 61 | enabled | lead | lad |
 | A13 | 安全程序 | 机器人急停/安全门安全输出必须成对且已赋值 | error | 26 | enabled | lead | lad |
+| A14 | 安全程序 | 区域安全必须按安全区区分机器人/驱动器/阀岛的安全输出 | error | 28 | enabled | lead | lad |
 | C01 | 程序块调用 | 用户程序站结构：Main 调用本组全部块、无孤儿块、编号对应 | error | 18 | enabled | lead | lad |
 | C02 | 机器人程序 | 机器人块必须调用机器人服务程序 | warn | 54 | enabled | lead | lad |
 | C03 | 程序块调用 | OB / 站 Main 调用完整；被调块必填管脚已连接 | info | 21/43 | enabled | lead | lad |
+| C04 | 输送/驱动器 | 61B/07B 驱动器调用唯一，名称与关键管脚必须完善 | warn | 66/70 | enabled | lead | lad |
+| C05 | 输送/驱动器 | 输送 FB 的邻站状态与变量编号必须完善 | warn | 75 | enabled | lead | lad |
 | D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn | 61 | enabled | lead | lad |
+| D02 | 报警与ProDiag | ProDiag 按 OPMODE 细分、IDB 命名与报警类别 | warn | 17 | enabled | lead | db |
 | G01 | Graph程序 | Graph 块必须被调用且关键管脚已连接 | error | 61 | enabled | lead | graph,lad |
-| N01 | 模式区配置 | 模式区配置：模式编号、面板映射、安全映射与 DryRun 互锁一致性 | error | 31 | enabled | lead | lad |
+| G02 | Graph程序 | Graph 步数、空步、步号连续性与分支结构 | warn | 63 | enabled | lead | graph |
+| N01 | 模式区配置 | 模式区配置：模式数量/面板/安全/报警完整性与 DryRun 一致性 | error | 30/31/32 | enabled | lead | lad |
 | N02 | 命名与结构 | 用户程序块名必须含本站/设备标识 | error | 18/45 | enabled | lead | lad |
 | R01 | 断电保持 | 工位 MainDB 的完成记忆保持信号（Station / Robot）必须勾选断电保持 | error | 65 | enabled | lead | db |
 | R02 | 断电保持 | Graph 背景 DB 除 7 项白名单外必须勾选断电保持 | error | 61/65 | enabled | lead | db |
@@ -36,3 +41,7 @@
 | R12 | 机器人程序 | 机器人工具号 Tool_NO 必须符合位定义 | warn | 65 | enabled | lead | lad |
 | R14 | 机器人程序 | 机器人干涉区必须一对一（同一区号不得接多台机器人） | error | 61 | enabled | lead | lad |
 | R15 | 硬件组态/网络 | PN/PN 耦合器安全交换块：网络位置、LADDR、DP_DP_ID 必须成对正确 | error | 21 | enabled | lead | lad |
+| R16 | 机器人程序 | 机器人调用块的名称/车型/模式/故障管脚必须完善 | warn | 56 | enabled | lead | lad |
+| R17 | 机器人程序 | 机器人程序号发送/应答/完成链路必须完整 | warn | 60 | enabled | lead | lad |
+| T01 | PLC变量 | PLC 变量分类、数据类型完整性与地址重复 | warn | 19/20 | enabled | lead | tags |
+| T02 | 阀岛/气缸/传感器 | 车型最大数量/工位名与阀岛 IO 映射 | warn | 41/50 | enabled | lead | tags,db |

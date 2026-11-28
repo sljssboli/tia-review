@@ -20,6 +20,7 @@ import re
 
 from ..base import Rule, RuleContext
 from ...ir import Finding
+from ..naming import normalize_group
 
 
 class A11SafetyNaming(Rule):
@@ -50,8 +51,8 @@ class A11SafetyNaming(Rule):
             if not m:
                 continue
             zone = m.group(1)
-            group = getattr(blk, "group_path", "") or ""
-            if not group.rstrip("\\").endswith(f"SafetyZone{zone}"):
+            group = normalize_group(getattr(blk, "group_path", "") or "")
+            if not group.endswith(f"SafetyZone{zone}"):
                 out.append(self.finding(
                     getattr(blk, "name", ""), f"块所在组 `{group}` 与区号 {zone} 不一致",
                     level="error"))

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "C04",
+  "title": "61B/07B 驱动器调用唯一，名称与关键管脚必须完善",
+  "category": "输送/驱动器",
+  "checkpoints": [
+    66,
+    70
+  ],
+  "basis": "评审表 66：驱动器调用完整、调用块外部管脚填写；评审表 70：07B 驱动器功能块名称与外部管脚",
+  "note": "RF-PLC19 没有 61B/07B 对象，规则必须输出 0 对象 warning，不能显示通过；PLC13 有 7 个 07B 调用，61B 仍为 0。Mes_Alarm 在实测中允许空置，列入 optional_pins。",
+  "families": {
+    "07B": {
+      "fb": "LQrcar_SEW07B_Drive",
+      "required_pins": [
+        "Drive_Name",
+        "HW_ID",
+        "Enable_Safety",
+        "HMI_INTERFACE",
+        "MotorRuning",
+        "Drive_Fault",
+        "Drive_Ready"
+      ],
+      "optional_pins": [
+        "Mes_Alarm"
+      ]
+    },
+    "61B": {
+      "fb": "LQrcar_Sew_Position8_Control",
+      "required_pins": [
+        "DriveIO_Adress",
+        "SafetyOK",
+        "HMIMode",
+        "HMIMotorPos8",
+        "Sew_IO_Display"
+      ],
+      "optional_pins": []
+    }
+  }
+}

@@ -11,6 +11,7 @@ from .errors import ProjectFatal
 from .ir import Block, Project
 from .parse import blocks as blocks_mod
 from .parse import dbview
+from .parse import tags as tags_mod
 
 SKIP_LANG_DB = {"DB", "F_DB"}
 
@@ -44,6 +45,7 @@ def load_project(export_root: str | Path) -> tuple[Project, dict]:
                   "blocks_failed_validation": []},
         "zero_statement_blocks": [],
         "dbs": {"total": 0, "with_retain": 0, "by_tag": {}},
+        "tags": {"total": 0, "tables": 0},
     }
 
     roots = []
@@ -110,6 +112,11 @@ def load_project(export_root: str | Path) -> tuple[Project, dict]:
         if any(m.retained for m in db.members):
             stats["dbs"]["with_retain"] += 1
 
+    # 变量表
+    proj.tags = tags_mod.parse_tags(base)
+    stats["tags"]["total"] = len(proj.tags)
+    stats["tags"]["tables"] = len({(t.get("group"), t.get("table")) for t in proj.tags})
+
     # 排序保证确定性
     for key in ("networks_without_statements", "zero_statement_blocks"):
         stats[key].sort(key=lambda d: (d.get("block", ""), d.get("net", 0)))
@@ -164,6 +171,7 @@ def build_report(project: Project, stats: dict) -> dict:
         "unsupported_parts": stats["unsupported_parts"],
         "graph": stats["graph"],
         "dbs": stats["dbs"],
+        "tags": stats["tags"],
         "xml_files": stats["xml_files"],
         "unknown_namespaces": sorted(project.warnings),
         "parse_failures": stats["xml_parse_failed"],

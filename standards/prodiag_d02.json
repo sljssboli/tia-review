@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "D02",
+  "title": "ProDiag 按 OPMODE 细分、IDB 命名与报警类别",
+  "category": "报警与ProDiag",
+  "checkpoints": [
+    17
+  ],
+  "basis": "评审表 17：ProDiag 按 OPMODE 细分，FB/IDB 编号及命名正确，报警类别划分正确",
+  "note": "ProDiag 的 FB 内容不导出（24 个固有失败），只查实例 DB 的命名/路径 OPMODE 一致性、FB/IDB 类型、每模式 PD1 + ROBPD1 成对、阀岛 PD1 的 Merr/Mtxt 成员；报警类别内容仍需人工。",
+  "db_regex": "^InstOpmode(\\d{2})_(.+?)(ROB)?PD1$",
+  "mode_count": 10,
+  "valve_categories": [
+    "_Merr_",
+    "_Mtxt_"
+  ],
+  "require_mode_pairs": true
+}

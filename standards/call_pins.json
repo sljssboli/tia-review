@@ -8,7 +8,7 @@
     43
   ],
   "basis": "评审表 21：OB 与站 Main 调用完整；评审表 43：调用块外部管脚填写完善",
-  "note": "必填脚白名单由《评审表分析-20261128/口径确认单-P0-1-调用与管脚.md》确认后填入 pin_whitelist；未配置时规则只输出 info、不判违规，避免把 SICAR 的可选配置脚（cfgWarn 等）误报为必填。",
+  "note": "2026-11-28 用户确认：P0-1 初版全量 63 脚；二次要求缩小白名单，最终保留 9 个站级核心脚（机器人控制/安全、安全门盒、车型传递全局数据）。可选 cfg*/碰撞区/阀位/按钮盒等见 exclusion_notes。",
   "ob": {
     "group_regex": "^01\\.MainOB",
     "ob_block_name_regex": "^Main_OB$",
@@ -24,7 +24,37 @@
   "skip_caller_group_regex": [
     "^02\\.SafeOB"
   ],
-  "pin_whitelist": {},
+  "pin_whitelist": {
+    "41.LineCartypeTrans": [
+      "globalUser"
+    ],
+    "LQrcar_RobotCtl_YASKAWA": [
+      "CheckNok",
+      "CheckOK",
+      "CheckReq",
+      "Energy_Stop",
+      "PgNO"
+    ],
+    "RobotMessage_YASAKAWA": [
+      "RobotSafetyNotOK"
+    ],
+    "LQrcar_SafetyDoorBox": [
+      "Cycle_Stop_PB",
+      "Energy_Stop"
+    ]
+  },
   "max_findings_per_call": 8,
-  "max_findings_total": 200
+  "max_findings_total": 200,
+  "exclusion_notes": {
+    "LSicar_PartPresent2S_PrD": "cfgWarn/cfgIgnoreDryrun/cfgDisableDryrunAlarm/styleAction/cfgBypass：可选 cfg 脚，默认空置；归配置/人工复核",
+    "LQrcar_CollisionToCollision": "Collision_Zon*_IN：由 R14/A14 按干涉区/安全区判定，C03 不重复",
+    "LSicar_Valve8Pos_PrD": "noOperation/dischargeAir：阀位可选操作脚，默认空置",
+    "LQrcar_AutoBox": "OP*/Work_Finish/Scanner/Light_Curtain/Energy_Stop：按钮盒按工位选配，C03 不判",
+    "LQrcar_HMI_Lamp": "Energy_Stop：HMI 灯选配",
+    "LQrcar_OPBox": "FinishReady/Tarage_Compelete：操作盒选配",
+    "LQrcar_Plan_Innov": "Ext_UpLaod_*：计划接口按需接线",
+    "LQrcar_LEDDisplay": "Man_Work_Time/Material_Time/Production_counter：LED 显示选配",
+    "LSicar_ConditionPD": "cfgInfo/cfgLatchConditionOk：条件监控可选配置脚",
+    "RobotRunsegMonitor": "HideAlarm：报警隐藏可选脚"
+  }
 }

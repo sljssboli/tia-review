@@ -1,0 +1,38 @@
+{
+  "name": "l3_front_floor",
+  "display_name": "L3 前地板制造",
+  "description": "三级区域前地板制造（可能承接）；待项目导出后补模式数/安全区/工位命名实测值。",
+  "level": "L3",
+  "process": "front_floor",
+  "station_prefixes": ["FF"],
+  "status": "template",
+  "unknown_parameters": [
+    "expected_mode_count",
+    "user_define_number",
+    "safety_zone_devices",
+    "call_pin_whitelist"
+  ],
+  "replace": [
+    "user_program.required",
+    "safety_zone_devices.zone_devices",
+    "call_pins.pin_whitelist"
+  ],
+  "overrides": {
+    "opmode_config": {
+      "expected_mode_count": 0
+    },
+    "user_program": {
+      "required": {
+        "00": "_Main",
+        "01": "_Diag",
+        "02": "_Status"
+      }
+    },
+    "safety_zone_devices": {
+      "zone_devices": {}
+    },
+    "call_pins": {
+      "pin_whitelist": {}
+    }
+  }
+}
