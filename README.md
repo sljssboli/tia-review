@@ -69,7 +69,7 @@ cd tia-review
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\export_all.ps1 `
     -Out C:\tx\run1 `
-    -Project <!--"D:\2.项目\安庆\程序检查\RF-PLC19_20261123_1038_V19\RF-PLC19_20261123_1038_V19.ap19"--> `
+    -Project "D:\2.项目\地区\程序检查\RF-PLC19_20261123_1038_V19\RF-PLC19_20261123_1038_V19.ap19"--> `
     -Dll "C:\Program Files\Siemens\Automation\Portal V19\PublicAPI\V19\Siemens.Engineering.dll"
 ```
 
