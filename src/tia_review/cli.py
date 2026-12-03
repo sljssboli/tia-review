@@ -169,6 +169,24 @@ def _load_standard() -> dict:
     return out
 
 
+def _merge_zone_map(standard: dict, path: str) -> None:
+    """把工程师输入的项目预设（区—设备映射）并入 A14 的标准段。
+
+    文件格式：{"zone_devices": {"03": ["RF020_R01"]}, "allowed_cross_zone": []}
+    也接受 {"safety_zone_devices": {...}} 的包裹写法。
+    """
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("zone-map 必须是 JSON 对象")
+    if isinstance(data.get("safety_zone_devices"), dict):
+        data = data["safety_zone_devices"]
+    section = standard.setdefault("safety_zone_devices", {})
+    if "zone_devices" in data:
+        section["zone_devices"] = {str(k): list(v) for k, v in (data["zone_devices"] or {}).items()}
+    if "allowed_cross_zone" in data:
+        section["allowed_cross_zone"] = list(data["allowed_cross_zone"] or [])
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     from .parse import dbview
     from .parse import tags as tags_mod
@@ -226,6 +244,16 @@ def cmd_check(args: argparse.Namespace) -> int:
     except FileNotFoundError as exc:
         return _fail(str(exc), EXIT_ARGS)
     profile_state = profile_mod.status(profile_name) if profile_name != "default" else "default"
+    zone_map = getattr(args, "zone_map", None)
+    if zone_map:
+        try:
+            _merge_zone_map(standard, zone_map)
+        except FileNotFoundError:
+            return _fail(f"zone-map 文件不存在: {zone_map}", EXIT_ARGS)
+        except (ValueError, TypeError, AttributeError) as exc:
+            return _fail(f"zone-map 格式错误（{zone_map}）：{exc}", EXIT_ARGS)
+        if not args.quiet:
+            print(f"区—设备映射 : {zone_map}")
     ctx = RuleContext(standard=standard, export_root=root, dbs=dbs, blocks=blks,
                       tags=tags, profile=profile_name,
                       capabilities={"db", "lad", "stl", "scl", "graph", "tags"})
@@ -271,6 +299,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         f"- 导出目录：`{root}`",
         f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",
         f"- 项目 profile：**{profile_name}**（{profile_state}）",
+        f"- 区—设备映射：{('`' + zone_map + '`') if zone_map else '未提供（A14 只做通用检查）'}",
         f"- 运行规则：{len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）",
         f"- 结论：错误 **{by_level['error']}** / 警告 **{by_level['warn']}** / 提示 **{by_level['info']}**",
         "",
@@ -431,6 +460,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="列出 16 个规则分类及规则数（不跑检查）")
     p.add_argument("--profile", default="auto",
                    help="项目标准 profile；auto 按 +RF/+UB 识别；也可用 rf/ub/fe/mb/l3_front_dash_water_tank/l3_front_floor")
+    p.add_argument("--zone-map", dest="zone_map", default=None,
+                   help="工程师输入的项目预设：A14 区—设备映射 JSON（模板 standards/zone_map.template.json）")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_check)
 

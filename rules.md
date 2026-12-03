@@ -21,6 +21,8 @@
 | C03 | 程序块调用 | OB / 站 Main 调用完整；被调块必填管脚已连接 | info | 21/43 | enabled | lead | lad |
 | C04 | 输送/驱动器 | 61B/07B 驱动器调用唯一，名称与关键管脚必须完善 | warn | 66/70 | enabled | lead | lad |
 | C05 | 输送/驱动器 | 输送 FB 的邻站状态与变量编号必须完善 | warn | 75 | enabled | lead | lad |
+| C06 | 阀岛/气缸/传感器 | 传感器必须配置 checkON 与 checkOFF 条件 | error | 50/51 | enabled | lead | lad |
+| C07 | 阀岛/气缸/传感器 | 气缸打开/夹紧互锁不得直接连接 TRUE | error | 51/52 | enabled | lead | lad |
 | D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn | 61 | enabled | lead | lad |
 | D02 | 报警与ProDiag | ProDiag 按 OPMODE 细分、IDB 命名与报警类别 | warn | 17 | enabled | lead | db |
 | G01 | Graph程序 | Graph 块必须被调用且关键管脚已连接 | error | 61 | enabled | lead | graph,lad |

@@ -10,9 +10,9 @@
 
 | 项 | 数值 |
 |---|---|
-| 规则 | **43 条**（`A01–A14`、`C01–C05`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
+| 规则 | **45 条**（`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
 | 规则分类 | **16 类**，支持 include / exclude 开关 |
-| 测试 | **49 个测试文件 / 305 个测试函数**，全部通过 |
+| 测试 | **51 个测试文件 / 314 个测试函数**，全部通过 |
 | 依赖 | **零第三方依赖**（仅 Python 标准库） |
 | 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
 | 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
@@ -27,6 +27,7 @@
 | **用户程序（05.UserProgram）** | 站结构（Main/Diag/Status/UserDefine）、Main 是否调完本组块、孤儿块、块号与名称前缀、机器人工艺位/工具号/干涉区 |
 | **模式区配置（04.OpmodesConfig）** | 模式号/`opmodeNo`、面板号/结构下标、`startButtonOpmode` 面板集合、急停与 `allPermOk` 安全区映射、报警文本项、DryRun 互锁 |
 | **PN/PN 安全交换** | `RCVDP`/`SENDDP` 首末网络位置、`LADDR`、`DP_DP_ID` 成对编码、收发字节互补 |
+| **阀岛/气缸/传感器** | 传感器 `checkON`/`checkOFF` 条件、气缸打开/夹紧互锁不得直接接 `TRUE`、车型 IO 映射 |
 | **断电保持** | MainDB 完成记忆、Graph 背景 DB、车型相关 DB 的 `Remanence` |
 | **ProDiag** | 阀岛/机器人实例与 ProDiag 块一一绑定（块内容本身不检查） |
 | **完成信号** | MemoryDisplay 调用、完工信号置复位/普通线圈是否混用、机器人上升沿 |
@@ -110,7 +111,7 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | `tia-review parse --in <导出目录> --out <model>` | 解析成 IR（`blocks.jsonl` / `parse-report.json`） |
 | `tia-review report --model <model> --out <rpt>` | 生成覆盖率与缺口报告 |
 | `tia-review verify --model <model> --golden <json>` | 与解析基线逐项断言 |
-| `tia-review check --in <导出目录> --out <rpt>` | 跑规则，输出 MD/CSV |
+| `tia-review check --in <导出目录> --out <rpt>` | 跑规则，输出 MD/CSV（A14 区—设备映射用 `--zone-map <json>` 由工程师按项目输入，未提供时 A14 只做通用检查） |
 | `tia-review check ... --profile <auto\|plc19_rf\|plc13_ub>` | 按工程 profile 套用对应标准（默认 auto） |
 | `tia-review rules [--md]` | 列出规则或生成 `rules.md` |
 | `tia-review newrule <ID> ...` | 生成规则三件套骨架 |
@@ -158,7 +159,7 @@ python -m tia_review check --in ..\导出-V19-PLC13 --out rpt --profile none
 
 profile 文件在 `standards/profiles/*.json`，只覆盖 `standards/` 的标准段（模式数、UserDefine、安全区映射、命名归一化、保持范围），**不改规则代码**。
 
-## 规则清单（43 条）
+## 规则清单（45 条）
 
 | ID | 分类 | 规则 | 级别 |
 |---|---|---|---|
@@ -181,6 +182,8 @@ profile 文件在 `standards/profiles/*.json`，只覆盖 `standards/` 的标准
 | C03 | 程序块调用 | OB/站 Main 调用完整；被调块必填管脚已连接（9 个站级核心脚） | info |
 | C04 | 输送/驱动器 | 61B/07B 驱动器调用唯一、名称/关键管脚完善 | warn |
 | C05 | 输送/驱动器 | 输送 FB 邻站状态/变量编号完善 | warn |
+| C06 | 阀岛/气缸/传感器 | 传感器必须配置 checkON 与 checkOFF 条件 | error |
+| C07 | 阀岛/气缸/传感器 | 气缸打开/夹紧互锁不得直接连接 TRUE | error |
 | T01 | PLC变量 | PLC 变量分类、类型完整性、地址重复 | warn |
 | T02 | 阀岛/气缸/传感器 | 车型最大数量/工位名、阀岛 IO 映射 | warn |
 | D01 | 调试与屏蔽 | 已人工确认无需检查项（豁免清单） | warn |

@@ -146,6 +146,51 @@ def test_no_outputs_warn():
     assert any("无法判定" in m for m in _msgs(f, "warn"))
 
 
+def test_zone_map_not_supplied_skips_mapping_and_reports_info():
+    """映射是工程师按项目输入的预设：未提供时不得按任何内置映射报错。"""
+    cfg = _cfg(zone_devices={})
+    blocks = [
+        _blk("SafetyZone03_Out", [
+            '"RF170_R01_ESTOP_OutPut" := "SafetyZone03.generalSafety.allEStopsOk";',
+            '"RF170_R01_SafetyDoor_OutPut" := "SafetyZone03.generalSafety.allPermOk";',
+        ]),
+    ]
+    f = _run(blocks, cfg)
+    assert not _msgs(f), _msgs(f)
+    assert not any("确认映射要求" in m for m in _msgs(f, "warn") + _msgs(f, "info"))
+    assert any("未提供区—设备映射" in m for m in _msgs(f, "info")), _msgs(f, "info")
+
+
+def test_zone_map_supplied_only_checks_listed_zones():
+    cfg = _cfg(zone_devices={"04": ["RF200_R01"]})
+    blocks = [
+        _blk("SafetyZone03_Out", [
+            '"RF170_R01_ESTOP_OutPut" := "SafetyZone03.generalSafety.allEStopsOk";',
+            '"RF170_R01_SafetyDoor_OutPut" := "SafetyZone03.generalSafety.allPermOk";',
+        ]),
+    ]
+    errs = _msgs(_run(blocks, cfg))
+    assert any("确认映射要求 Zone04" in m and "RF200_R01" in m for m in errs), errs
+    assert not any("Zone03 包含" in m for m in errs), errs
+
+
+def test_zone_map_file_merge(tmp_path=None):
+    import json
+    import tempfile
+    from tia_review.cli import _merge_zone_map
+
+    path = Path(tempfile.mkdtemp()) / "zone_map.json"
+    path.write_text(json.dumps({
+        "zone_devices": {"03": ["RF020_R01"]},
+        "allowed_cross_zone": [["03", "RF020_R01", "ESTOP_OutPut"]],
+    }), encoding="utf-8")
+    standard: dict = {}
+    _merge_zone_map(standard, str(path))
+    sec = standard["safety_zone_devices"]
+    assert sec["zone_devices"] == {"03": ["RF020_R01"]}
+    assert sec["allowed_cross_zone"] == [["03", "RF020_R01", "ESTOP_OutPut"]]
+
+
 if __name__ == "__main__":
     for k, v in sorted(globals().items()):
         if k.startswith("test_") and callable(v):

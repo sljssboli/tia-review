@@ -211,6 +211,16 @@
       "author": "lead",
       "status": "enabled"
     },
+    "C06": {
+      "title": "传感器必须配置 checkON 与 checkOFF 条件",
+      "author": "lead",
+      "status": "enabled"
+    },
+    "C07": {
+      "title": "气缸打开/夹紧互锁不得直接连接 TRUE",
+      "author": "lead",
+      "status": "enabled"
+    },
     "T01": {
       "title": "PLC 变量分类、数据类型完整性与地址重复",
       "author": "lead",

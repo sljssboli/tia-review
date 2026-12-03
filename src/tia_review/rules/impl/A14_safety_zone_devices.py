@@ -2,12 +2,13 @@
 
 评审项 28。口径（2026-11-28 用户确认，见口径确认单 P0-2）：
 
-  * 区—设备映射按确认单表 2：Zone03 管 RF020_R01/R02、RF030_R01、RF050_R01；
-    Zone05 管 RF060_R01、RF070_R01/R02/R03；
+  * 区—设备映射由**工程师按项目输入**（`check --zone-map <json>`），
+    规则与标准文件都不写死任何项目的数据；未提供时只做通用检查；
   * 每个 `SafetyZoneNN_Out` 的 `*_ESTOP_OutPut` 必须使用本区 `allEStopsOk`，
     `*_SafetyDoor_OutPut` 必须使用本区 `allPermOk`；
   * 条件里出现其他 `SafetyZoneXX` 即 **跨区**，按用户口径判 error，不设例外；
-  * 同一设备的同一安全输出不得出现在两个区；确认映射要求但没找到赋值，也判 error。
+  * 同一设备的同一安全输出不得出现在两个区；映射要求但没找到赋值，也判 error
+    （仅在提供了映射时检查）。
 
 RF-PLC19 没有驱动器/阀岛安全输出对象，规则只覆盖机器人；PLC13 第二工程再补。
 不静默：没有输出对象、条件为 `?`、对象未登记映射，都要有 warning/info。
@@ -54,9 +55,11 @@ class A14SafetyZoneDevices(Rule):
         out: list[Finding] = []
         if not zone_devices:
             out.append(self.finding(
-                "全工程", "safety_zone_devices.zone_devices 为空：只做跨区/字段检查，"
-                          "未做区—设备映射校验", level="warn",
-                evidence="standards/safety_zone_devices.json"))
+                "全工程",
+                "未提供区—设备映射（工程师输入预设），跳过映射校验；"
+                "本区字段/跨区引用/重复赋值仍照常检查",
+                level="info",
+                evidence="用 check --zone-map <json> 传入；模板见 standards/zone_map.template.json"))
         out.extend(self._cross_zone(rows, fields, allowed))
         out.extend(self._duplicates(rows))
         out.extend(self._expected(rows, zone_devices, fields))

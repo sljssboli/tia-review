@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1–B18 已完成**，已落地规则 **43 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C05`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），**16 类可开关**，**49 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）。
+> 当前状态：**阶段 A、B1–B19 已完成**，已落地规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），**16 类可开关**，**51 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -110,7 +110,7 @@ python -m tia_review report --model model --out rpt
 ```
 
 > **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/aml.py`、`report/checklist.py`（`parse/tags.py` 已在 B15 创建）。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
-> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 区—设备映射与跨区口径）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）。
+> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 跨区口径；**区—设备映射不写死**，由工程师按项目用 `check --zone-map <json>` 输入，模板见 `zone_map.template.json`）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）；B19 新增 `valve_checks.json`（C06 传感器类型/必配字段、C07 阀岛互锁管脚）。
 
 **命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
 
@@ -360,7 +360,7 @@ tia-review version-check --in <export_dir>
 tia-review parse         --in <export_dir> --out <model_dir>
 tia-review report        --model <model_dir> --out <report_dir>
 tia-review verify        --model <model_dir> --golden <json>
-tia-review check         --in <export_dir> --out <report_dir>   # --only/--status/--author/--category/--exclude-category/--list-categories/--profile
+tia-review check         --in <export_dir> --out <report_dir>   # --only/--status/--author/--category/--exclude-category/--list-categories/--profile/--zone-map
 ```
 
 | 退出码 | 含义 |
@@ -514,6 +514,8 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | **B16** | **P1-2 T02**（评审表 41/50） | `rules/impl/T02_style_valve_mapping.py`、`standards/valve_style.json`、`tests/test_rule_T02.py` | ✅ 新增 T02，总数 **42**；✅ 车型数组上界 [0..16] 6 个成员一致；✅ RF-PLC19：14 张阀岛表 / 855 变量，%I/%Q/V 0 违规；⚠️ 地址与图纸一致性人工；✅ 47 个测试文件 / 293 个测试函数全绿 |
 | **B17** | **P1-3 D02**（评审表 17） | `rules/impl/D02_prodiag_modes.py`、`standards/prodiag_d02.json`、`tests/test_rule_D02.py` | ✅ 新增 D02，总数 **43**；✅ RF-PLC19：20 个 ProDiag 实例覆盖 OPMODE01–10，PD1+ROBPD1 成对，命名/路径一致，阀岛 Merr+Mtxt 齐全；⚠️ FB 内容/报警语义人工；✅ 48 个测试文件 / 300 个测试函数全绿 |
 | **B18** | **焊装工艺 profile**（真实案例优化） | `profile.py`、`standards/profiles/{catalog,plc19_rf,plc13_ub,fe,mb,l3_front_dash_water_tank,l3_front_floor}.json`、`rules/naming.py`、`tests/test_profile.py` | ✅ `check --profile auto` 按工艺站标识自动识别 RF/UB；✅ RF/UB 已验证；FE/MB/L3 为 template，参数待导出实测；调整线不接；✅ UB profile 覆盖 5 模式、`91.UserDefine`、UB 安全区映射、子工位别名、诊断命名、GlobalDB 保持范围；✅ PLC13 由 **74 error/105 warn** 降至 **22 error/46 warn**；✅ RF 保持 **9 error/19 warn**；✅ 49 个测试文件 / 305 个测试函数全绿 |
+| **B19** | **C06/C07 阀岛传感器与气缸互锁**（现场追加） | `rules/impl/C06_sensor_check_conditions.py`、`C07_valve_interlock_true.py`、`standards/valve_checks.json`、`tests/test_rule_C06.py`、`tests/test_rule_C07.py` | ✅ 新增 C06/C07，总数 **45**；✅ C06：传感器 `LSicar_PartPresent*` 必须在本块内配置 `interface.checkON/checkOFF`，RF-PLC19 发现 22 个传感器共 **44 条 error**（VU02/VU03 各 7 个、VU04/VU05 各 4 个）；✅ C07：79 个阀岛调用，`enableWork/enableHome` 直连 TRUE **0 处**；✅ 51 个测试文件 / 314 个测试函数全绿 |
+| **C-0** | **项目基础信息与因果链**（**规划中，不写代码**） | `开发清单-项目基础信息与因果链.md`、`需求池.md`（P-01/P-02/P-04/P-07） | 📋 规划完成：明确 PLC→安全区→工位→设备→信号 四层因果链、五类关系（数量/编号/命名映射/包含邻接/跨 PLC 配对）、S1–S5 开发清单（模型校验→CLI→规则接线→向导→对账报告）。**触发案例**：PLC20 的 A14 映射写死（已改 `--zone-map`）、N01 模式数 10 vs 16、C01 站基址、A13/C02/R16/R17 因 `-YASKAWA` 后缀空转。实施前不得把项目数据写回 `standards/*.json` |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。
