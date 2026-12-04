@@ -15,6 +15,7 @@ from ...ir import Finding
 
 class __CLASS__(Rule):
     id = "__ID__"
+    framework = "__FRAMEWORK__"         # sicar | eddi
     title = "__TITLE__"
     level = "__LEVEL__"                 # error | warn | info
     category = "__CATEGORY__"           # 16 类之一，见 standards/categories.json

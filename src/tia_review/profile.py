@@ -1,6 +1,6 @@
-"""工程 profile：按焊装车间的工艺段/层级隔离项目标准。
+"""工程 profile：按标准框架隔离，并按各自的项目维度覆盖标准参数。
 
-不是“一条 PLC 一个 profile”，而是按工艺对象：
+当前 SICAR profiles 不是“一条 PLC 一个 profile”，而是按工艺对象：
   * RF  二级后地板
   * UB  一级车身下部
   * FE  二级机舱
@@ -9,19 +9,17 @@
   * L3  三级前地板制造
   * 调整线不接，不建 profile
 
-profile 文件在 `standards/profiles/*.json`，只覆盖 `standards/*.json` 的标准段，
-不写规则代码。没有项目导出实证的新工艺先标 `status=template`，不伪造模式数/
-安全区/管脚白名单。
+SICAR profile 文件在 `standards/profiles/*.json`；其他标准从自己的 profile 目录读取。
+profile 只覆盖所属框架的标准段，不写规则代码。没有项目导出实证的新工艺先标
+`status=template`，不伪造模式数/安全区/管脚白名单。
 """
 
 from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
+from . import frameworks
 
-PROFILE_DIR = Path(__file__).resolve().parents[2] / "standards" / "profiles"
-CATALOG = PROFILE_DIR / "catalog.json"
 META_KEYS = {
     "name", "display_name", "description", "detect", "note", "replace",
     "overrides", "extends", "level", "process", "processes",
@@ -38,26 +36,28 @@ ALIASES = {
 }
 
 
-def _resolve(name: str) -> str:
-    return ALIASES.get((name or "").strip(), (name or "").strip())
+def _resolve(name: str, framework: str) -> str:
+    value = (name or "").strip()
+    return ALIASES.get(value, value) if framework == "sicar" else value
 
 
-def load(name: str, _seen: set[str] | None = None) -> dict:
+def load(name: str, _seen: set[str] | None = None,
+         framework: str = "sicar") -> dict:
     """加载 profile，并解析 extends 链（子覆盖父）。"""
-    name = _resolve(name)
+    name = _resolve(name, framework)
     if not name:
         return {}
     seen = _seen or set()
     if name in seen:
         raise ValueError(f"profile extends 循环: {name}")
     seen.add(name)
-    path = PROFILE_DIR / f"{name}.json"
+    path = frameworks.profiles_dir(framework) / f"{name}.json"
     if not path.exists():
         raise FileNotFoundError(f"profile 不存在: {path}")
     data = json.loads(path.read_text(encoding="utf-8"))
     parent = data.get("extends")
     if parent:
-        base = load(parent, seen)
+        base = load(parent, seen, framework)
         # 父 profile 的 overrides 先铺，再用子 profile 覆盖
         parent_over = base.get("overrides") or {
             k: v for k, v in base.items() if k not in META_KEYS}
@@ -84,21 +84,22 @@ def deep_merge(base: dict, overlay: dict) -> dict:
     return base
 
 
-def _catalog_entries() -> list[dict]:
-    if not CATALOG.exists():
+def _catalog_entries(framework: str) -> list[dict]:
+    catalog = frameworks.profiles_dir(framework) / "catalog.json"
+    if not catalog.exists():
         return []
-    data = json.loads(CATALOG.read_text(encoding="utf-8"))
+    data = json.loads(catalog.read_text(encoding="utf-8"))
     return data.get("profiles") or []
 
 
-def detect(blocks, root: str = "") -> str:
+def detect(blocks, root: str = "", framework: str = "sicar") -> str:
     """按工艺站标识 + 路径名识别 profile；无法唯一识别时返回空串。"""
     text = "\n".join(
         f"{getattr(b, 'name', '')} {getattr(b, 'group_path', '')}"
         for b in (blocks or []))
     root_text = str(root or "")
     matched: list[str] = []
-    for entry in _catalog_entries():
+    for entry in _catalog_entries(framework):
         if entry.get("auto_detect", True) is False:
             continue
         pid = entry.get("id") or ""
@@ -136,26 +137,26 @@ def _set_path(data: dict, path: str, value) -> None:
 
 
 def apply(standard: dict, requested: str = "auto", blocks=None,
-          root: str = "") -> tuple[dict, str]:
+          root: str = "", framework: str = "sicar") -> tuple[dict, str]:
     """返回 (合并后的标准, 实际 profile 名)。requested=none 时不合并。"""
     requested = (requested or "auto").strip()
     if requested in ("none", "off", "default"):
         return standard, "default"
-    name = detect(blocks, root) if requested == "auto" else requested
+    name = detect(blocks, root, framework) if requested == "auto" else requested
     if not name:
         return standard, "default"
-    prof = load(name)
+    prof = load(name, framework=framework)
     overlay = prof.get("overrides") or {
         k: v for k, v in prof.items() if k not in META_KEYS}
     deep_merge(standard, overlay)
     # dict 子键（如 zone_devices/required）需要整体替换，否则会残留旧工程的值
     for path in prof.get("replace") or []:
         _set_path(standard, path, _get_path(overlay, path))
-    return standard, _resolve(name)
+    return standard, _resolve(name, framework)
 
 
-def status(name: str) -> str:
+def status(name: str, framework: str = "sicar") -> str:
     try:
-        return str(load(name).get("status") or "validated")
+        return str(load(name, framework=framework).get("status") or "validated")
     except FileNotFoundError:
         return "unknown"

@@ -1,6 +1,6 @@
-"""规则分类（16 类）的读取与解析。
+"""按标准框架读取与解析规则分类。
 
-单一事实来源：`standards/categories.json`。
+每个标准框架使用自己的 categories JSON，SICAR 沿用 `standards/categories.json`。
 - canonical 名称（中文）用于规则元数据与报告；
 - alias（英文短名）用于命令行少打字；
 - alias 解析大小写不敏感，canonical 必须精确。
@@ -10,44 +10,49 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from pathlib import Path
 
-CATEGORY_FILE = Path(__file__).resolve().parents[3] / "standards" / "categories.json"
+from .. import frameworks
 
 
-@lru_cache(maxsize=1)
-def definitions() -> tuple[dict, ...]:
-    data = json.loads(CATEGORY_FILE.read_text(encoding="utf-8"))
+@lru_cache(maxsize=8)
+def _load_definitions(framework: str) -> tuple[dict, ...]:
+    path = frameworks.categories_file(framework)
+    data = json.loads(path.read_text(encoding="utf-8"))
     return tuple(data.get("order") or [])
 
 
-def names() -> list[str]:
-    return [d["name"] for d in definitions()]
+def definitions(framework: str = "sicar") -> tuple[dict, ...]:
+    return _load_definitions(framework)
 
 
-def alias_map() -> dict[str, str]:
+def names(framework: str = "sicar") -> list[str]:
+    return [d["name"] for d in definitions(framework)]
+
+
+def alias_map(framework: str = "sicar") -> dict[str, str]:
     out: dict[str, str] = {}
-    for d in definitions():
+    for d in definitions(framework):
         out[d["name"]] = d["name"]
         if d.get("alias"):
             out[d["alias"].lower()] = d["name"]
     return out
 
 
-def resolve(token: str) -> str | None:
+def resolve(token: str, framework: str = "sicar") -> str | None:
     """canonical 名或 alias → canonical 名；无法识别返回 None。"""
     if token is None:
         return None
     t = str(token).strip()
     if not t:
         return None
-    mapping = alias_map()
+    mapping = alias_map(framework)
     if t in mapping:
         return mapping[t]
     return mapping.get(t.lower())
 
 
-def resolve_many(tokens: list[str] | tuple[str, ...] | None) -> tuple[list[str], list[str]]:
+def resolve_many(tokens: list[str] | tuple[str, ...] | None,
+                 framework: str = "sicar") -> tuple[list[str], list[str]]:
     """批量解析，返回 (canonical 列表, 无法识别的原始 token 列表)。"""
     resolved: list[str] = []
     unknown: list[str] = []
@@ -57,7 +62,7 @@ def resolve_many(tokens: list[str] | tuple[str, ...] | None) -> tuple[list[str],
             part = part.strip()
             if not part:
                 continue
-            name = resolve(part)
+            name = resolve(part, framework)
             if name is None:
                 unknown.append(part)
             elif name not in resolved:
@@ -65,6 +70,7 @@ def resolve_many(tokens: list[str] | tuple[str, ...] | None) -> tuple[list[str],
     return resolved, unknown
 
 
-def describe() -> str:
+def describe(framework: str = "sicar") -> str:
     """给错误提示用的一行说明。"""
-    return "、".join(f"{d['name']}({d.get('alias', '')})" for d in definitions())
+    return "、".join(
+        f"{d['name']}({d.get('alias', '')})" for d in definitions(framework))

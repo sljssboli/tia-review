@@ -150,14 +150,18 @@ def cmd_verify(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------
 # check：跑静态规则（阶段 B 的简化入口，直接吃导出目录；A6 完成后可切 --model）
 # --------------------------------------------------------------------------
-def _load_standard() -> dict:
-    base = Path(__file__).resolve().parents[2] / "standards"
+def _load_standard(framework: str) -> dict:
+    from . import frameworks
+
+    base = frameworks.standards_dir(framework)
     out = {}
     for name in sorted(base.glob("*.json")):
+        if name.name in ("categories.json", "frameworks.json"):
+            continue
         try:
             data = json.loads(name.read_text(encoding="utf-8"))
-        except Exception:
-            continue
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"标准配置读取失败（{name}）：{exc}") from exc
         out[name.stem] = data
         if isinstance(data, dict):
             # 只铺平业务段（maindb/graph_idb/valve/robot …），
@@ -191,25 +195,53 @@ def cmd_check(args: argparse.Namespace) -> int:
     from .parse import dbview
     from .parse import tags as tags_mod
     from . import profile as profile_mod
+    from . import frameworks
     from .rules import categories as cats
     from .rules import registry as rule_registry
     from .rules.base import RuleContext
 
+    framework_id = args.standard
+    framework_label = frameworks.get(framework_id)["label"]
+    discovered = rule_registry.discover()
+    zone_map = getattr(args, "zone_map", None)
+    if zone_map and framework_id != "sicar":
+        return _fail("--zone-map 目前只适用于 SICAR 的 A14 规则", EXIT_ARGS)
+
     if getattr(args, "list_categories", False):
-        rules_all = rule_registry.discover()
+        rules_all = [r for r in discovered if r.framework == framework_id]
         counts: dict[str, int] = {}
         enabled: dict[str, int] = {}
         for r in rules_all:
             counts[r.category] = counts.get(r.category, 0) + 1
             if r.status == "enabled":
                 enabled[r.category] = enabled.get(r.category, 0) + 1
+        print(f"检查标准: {framework_label} ({framework_id})")
+        if not rules_all:
+            print("该标准尚未配置规则分类和规则。")
         print("| 分类 | alias | 规则数 | enabled | 说明 |")
         print("|---|---|---:|---:|---|")
-        for d in cats.definitions():
+        for d in cats.definitions(framework_id):
             name = d["name"]
             print(f"| {name} | {d.get('alias', '')} | {counts.get(name, 0)} | "
                   f"{enabled.get(name, 0)} | {d.get('description', '')} |")
         return EXIT_OK
+
+    include, unknown1 = cats.resolve_many(args.category, framework_id)
+    exclude, unknown2 = cats.resolve_many(args.exclude_category, framework_id)
+    unknown = unknown1 + unknown2
+    if unknown:
+        return _fail(
+            "未知规则分类: " + "、".join(unknown) + "；可用: "
+            + cats.describe(framework_id), EXIT_ARGS)
+
+    rules = rule_registry.filter_rules(
+        discovered, only=args.only, status=args.status, author=args.author,
+        categories=include, exclude_categories=exclude, framework=framework_id,
+    )
+    if not rules:
+        return _fail(
+            f"{framework_label}（{framework_id}）没有可运行的规则"
+            "（可能尚未建设规则，或筛选条件无匹配）", EXIT_ARGS)
 
     if not args.inp or not args.out:
         return _fail("check 需要 --in 与 --out（只看分类请用 --list-categories）", EXIT_ARGS)
@@ -218,13 +250,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     if not root.exists():
         return _fail(f"路径不存在: {root}", EXIT_FATAL)
 
-    include, unknown1 = cats.resolve_many(args.category)
-    exclude, unknown2 = cats.resolve_many(args.exclude_category)
-    unknown = unknown1 + unknown2
-    if unknown:
-        return _fail("未知规则分类: " + "、".join(unknown) + "；可用: " + cats.describe(), EXIT_ARGS)
-
-    standard = _load_standard()
+    try:
+        standard = _load_standard(framework_id)
+    except ValueError as exc:
+        return _fail(str(exc), EXIT_ARGS)
     dbs = list(dbview.iter_dbs(root))
     tags = tags_mod.parse_tags(root)
     if not dbs:
@@ -240,11 +269,13 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     try:
         standard, profile_name = profile_mod.apply(
-            standard, getattr(args, "profile", "auto"), blks, str(root))
+            standard, getattr(args, "profile", "auto"), blks, str(root),
+            framework=framework_id)
     except FileNotFoundError as exc:
         return _fail(str(exc), EXIT_ARGS)
-    profile_state = profile_mod.status(profile_name) if profile_name != "default" else "default"
-    zone_map = getattr(args, "zone_map", None)
+    profile_state = (
+        profile_mod.status(profile_name, framework_id)
+        if profile_name != "default" else "default")
     if zone_map:
         try:
             _merge_zone_map(standard, zone_map)
@@ -256,13 +287,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             print(f"区—设备映射 : {zone_map}")
     ctx = RuleContext(standard=standard, export_root=root, dbs=dbs, blocks=blks,
                       tags=tags, profile=profile_name,
-                      capabilities={"db", "lad", "stl", "scl", "graph", "tags"})
-    rules = rule_registry.filter_rules(
-        rule_registry.discover(), only=args.only, status=args.status, author=args.author,
-        categories=include, exclude_categories=exclude,
-    )
-    if not rules:
-        return _fail("没有可运行的规则（检查 --only/--status/--category）", EXIT_ARGS)
+                      capabilities={"db", "lad", "stl", "scl", "graph", "tags"},
+                      framework=framework_id)
 
     findings, skipped, failed = [], [], []
     for r in rules:
@@ -284,22 +310,26 @@ def cmd_check(args: argparse.Namespace) -> int:
 
     with open(out_dir / "findings.csv", "w", encoding="utf-8-sig", newline="") as fh:
         w = csv.writer(fh)
-        w.writerow(["规则", "级别", "块", "评审项", "问题", "证据"])
+        w.writerow(["标准", "规则", "级别", "块", "评审项", "问题", "证据"])
         for f in findings:
-            w.writerow([f.rule_id, f.level, f.block,
+            w.writerow([framework_id, f.rule_id, f.level, f.block,
                         "/".join(str(c) for c in f.checkpoints), f.message, f.evidence])
 
     # Markdown
     by_level = {"error": 0, "warn": 0, "info": 0}
     for f in findings:
         by_level[f.level] = by_level.get(f.level, 0) + 1
+    zone_map_summary = (
+        f"`{zone_map}`" if zone_map else
+        "未提供（A14 只做通用检查）" if framework_id == "sicar" else "不适用")
     lines = [
         "# 静态检查结果",
         "",
+        f"- 检查标准：**{framework_label}**（`{framework_id}`）",
         f"- 导出目录：`{root}`",
         f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",
         f"- 项目 profile：**{profile_name}**（{profile_state}）",
-        f"- 区—设备映射：{('`' + zone_map + '`') if zone_map else '未提供（A14 只做通用检查）'}",
+        f"- 区—设备映射：{zone_map_summary}",
         f"- 运行规则：{len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）",
         f"- 结论：错误 **{by_level['error']}** / 警告 **{by_level['warn']}** / 提示 **{by_level['info']}**",
         "",
@@ -315,6 +345,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     (out_dir / "check-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     if not args.quiet:
+        print(f"标准    : {framework_label} ({framework_id})")
         print(f"扫描 DB : {len(dbs)}")
         print(f"Profile : {profile_name} ({profile_state})")
         print(f"规则    : {len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）")
@@ -354,9 +385,18 @@ def cmd_newrule(args: argparse.Namespace) -> int:
     if not rid[0].isalpha():
         return _fail("规则 ID 必须以字母开头（前缀见 standards/rule_ids.json）", EXIT_ARGS)
 
-    category = cats.resolve(args.category)
+    category_token = args.category
+    if not category_token and args.standard == "sicar":
+        category_token = "命名与结构"
+    if not category_token:
+        return _fail(
+            f"标准 {args.standard} 尚无可用分类；先依据该标准建立 categories.json",
+            EXIT_ARGS)
+    category = cats.resolve(category_token, args.standard)
     if category is None:
-        return _fail("未知规则分类: " + args.category + "；可用: " + cats.describe(), EXIT_ARGS)
+        return _fail(
+            "未知规则分类: " + category_token + "；可用: "
+            + cats.describe(args.standard), EXIT_ARGS)
     args.category = category
 
     root = Path(__file__).resolve().parents[2]
@@ -373,6 +413,7 @@ def cmd_newrule(args: argparse.Namespace) -> int:
         cls = "R" + cls
     subs = (
         ("__TITLE__", args.title), ("__CLASS__", cls), ("__ID__", rid),
+        ("__FRAMEWORK__", args.standard),
         ("__LEVEL__", args.level), ("__CATEGORY__", args.category),
         ("__CHECKPOINTS__", repr([int(c) for c in args.checkpoint] or [0])),
         ("__BASIS__", args.basis), ("__AUTHOR__", args.author), ("__STATUS__", args.status),
@@ -398,7 +439,8 @@ def cmd_newrule(args: argparse.Namespace) -> int:
     print("  样本   tests/fixtures/" + rid + "/README.md")
     print("")
     print("下一步：实现 check()，再单跑：")
-    print("  python -m tia_review check --in <导出目录> --out rpt --only " + rid
+    print("  python -m tia_review check --standard " + args.standard
+          + " --in <导出目录> --out rpt --only " + rid
           + " --status " + args.status)
     return EXIT_OK
 
@@ -407,23 +449,35 @@ def cmd_rules(args: argparse.Namespace) -> int:
     from .rules import categories as cats
     from .rules import registry as rule_registry
 
-    include, unknown1 = cats.resolve_many(getattr(args, "category", None))
-    exclude, unknown2 = cats.resolve_many(getattr(args, "exclude_category", None))
+    framework_id = getattr(args, "standard", None)
+    if not framework_id and (getattr(args, "category", None)
+                             or getattr(args, "exclude_category", None)):
+        return _fail("--category/--exclude-category 需要同时指定 --standard", EXIT_ARGS)
+    category_framework = framework_id or "sicar"
+    include, unknown1 = cats.resolve_many(
+        getattr(args, "category", None), category_framework)
+    exclude, unknown2 = cats.resolve_many(
+        getattr(args, "exclude_category", None), category_framework)
     unknown = unknown1 + unknown2
     if unknown:
-        return _fail("未知规则分类: " + "、".join(unknown) + "；可用: " + cats.describe(), EXIT_ARGS)
+        return _fail(
+            "未知规则分类: " + "、".join(unknown) + "；可用: "
+            + cats.describe(category_framework), EXIT_ARGS)
 
     rules = rule_registry.filter_rules(
         rule_registry.discover(), only=args.only, status=args.status, author=args.author,
-        categories=include, exclude_categories=exclude)
-    rows = ["| ID | 分类 | 规则 | 级别 | 评审项 | 状态 | 作者 | 依赖 |",
-            "|---|---|---|---|---|---|---|---|"]
+        categories=include, exclude_categories=exclude, framework=framework_id)
+    rows = ["| 标准 | ID | 分类 | 规则 | 级别 | 评审项 | 状态 | 作者 | 依赖 |",
+            "|---|---|---|---|---|---|---|---|---|"]
     for r in rules:
-        rows.append("| {i} | {c} | {t} | {l} | {p} | {s} | {a} | {q} |".format(
-            i=r.id, c=r.category or "未分类", t=r.title, l=r.level,
+        rows.append("| {f} | {i} | {c} | {t} | {l} | {p} | {s} | {a} | {q} |".format(
+            f=r.framework, i=r.id, c=r.category or "未分类", t=r.title, l=r.level,
             p="/".join(str(c) for c in r.checkpoints), s=r.status, a=r.author,
             q=",".join(r.requires) or "—"))
-    md = "# 规则清单（自动生成，勿手改）\n\n" + "\n".join(rows) + "\n"
+    md = "# 规则清单（自动生成，勿手改）\n\n"
+    if framework_id and not rules:
+        md += f"标准 `{framework_id}` 尚未配置规则。\n\n"
+    md += "\n".join(rows) + "\n"
     if args.out:
         out = Path(args.out)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -435,7 +489,10 @@ def cmd_rules(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="tia-review", description="SICAR/客户焊装 PLC 程序只读检查")
+    from . import frameworks
+
+    standard_ids = frameworks.ids()
+    ap = argparse.ArgumentParser(prog="tia-review", description="多标准 PLC 程序只读检查")
     ap.add_argument("--version", action="version", version=f"tia-review {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -446,6 +503,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_version_check)
 
     p = sub.add_parser("check", help="跑静态规则，产出复核清单（B1）")
+    p.add_argument("--standard", required=True, choices=standard_ids,
+                   help="必选检查标准，避免混用 SICAR/EDDI 规则")
     p.add_argument("--in", dest="inp", default=None, help="导出目录（--list-categories 时可省）")
     p.add_argument("--out", dest="out", default=None, help="报告输出目录")
     p.add_argument("--only", default=None, help="只跑指定规则 ID，如 R01")
@@ -453,15 +512,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help="按状态过滤（默认仅 enabled）")
     p.add_argument("--author", default=None, help="按作者过滤")
     p.add_argument("--category", action="append", default=[],
-                   help="只跑这些分类（可重复/逗号分隔，如 safety 或 安全程序）")
+                   help="只跑所选标准的这些分类（可重复/逗号分隔）")
     p.add_argument("--exclude-category", action="append", default=[],
-                   help="排除这些分类（可重复/逗号分隔）")
+                   help="排除所选标准的这些分类（可重复/逗号分隔）")
     p.add_argument("--list-categories", action="store_true",
-                   help="列出 16 个规则分类及规则数（不跑检查）")
+                   help="列出所选标准的规则分类及规则数（不跑检查）")
     p.add_argument("--profile", default="auto",
-                   help="项目标准 profile；auto 按 +RF/+UB 识别；也可用 rf/ub/fe/mb/l3_front_dash_water_tank/l3_front_floor")
+                   help="所选框架的项目 profile；auto 只尝试从该框架的 profile catalog 识别")
     p.add_argument("--zone-map", dest="zone_map", default=None,
-                   help="工程师输入的项目预设：A14 区—设备映射 JSON（模板 standards/zone_map.template.json）")
+                   help="仅 SICAR A14 使用：工程师输入的区—设备映射 JSON")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_check)
 
@@ -485,9 +544,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     q = sub.add_parser("newrule", help="生成一条规则的三个文件骨架")
     q.add_argument("id", help="规则 ID，如 R03（前缀见 standards/rule_ids.json）")
+    q.add_argument("--standard", required=True, choices=standard_ids,
+                   help="规则所属标准框架")
     q.add_argument("--title", required=True, help="一句话说明")
-    q.add_argument("--category", default="命名与结构",
-                   help="规则分类（16 类之一，见 standards/categories.json）")
+    q.add_argument("--category", default=None,
+                   help="所属标准中的规则分类（见对应 categories.json）")
     q.add_argument("--checkpoint", nargs="*", default=[], help="评审表项号，可多个")
     q.add_argument("--level", default="warn", choices=["error", "warn", "info"])
     q.add_argument("--basis", default="待补依据", help="标准条款 / 教材页")
@@ -499,6 +560,8 @@ def build_parser() -> argparse.ArgumentParser:
     q = sub.add_parser("rules", help="扫描生成规则清单（不手写）")
     q.add_argument("--md", action="store_true", help="输出 Markdown（默认行为）")
     q.add_argument("--out", default=None, help="写入文件，如 rules.md")
+    q.add_argument("--standard", choices=standard_ids,
+                   help="只列出指定标准；省略时列出全部标准")
     q.add_argument("--only", default=None)
     q.add_argument("--status", default=None, choices=["draft", "review", "enabled"])
     q.add_argument("--author", default=None)

@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1–B19 已完成**，已落地规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），**16 类可开关**，**51 个测试文件**全绿；A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）。
+> 当前状态：**阶段 A、B1–B20 已完成**，已落地 SICAR 规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），SICAR **16 类可开关**，**52 个测试文件**；多标准框架已注册 SICAR/EDDI，EDDI 规则和分类待标准梳理。A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）；B20 建立 SICAR/EDDI 独立规则、分类、标准参数与 profile 选择框架（EDDI 尚无正式规则）。
 > **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
 > 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
 > **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
@@ -34,6 +34,62 @@ python -m tia_review report --model model --out rpt
 ```
 
 期望产物：`model\project.json`、`model\blocks.jsonl`、`model\parse-report.json`、`rpt\coverage.md`。
+
+## 0.1 静态规则适用范围与 SICAR 检查框架
+
+当前已启用的 **45 条静态规则均以 T1TP 现场 SICAR 标准为基础**，面向焊装 SICAR 类工程；它们不是 Siemens 通用 PLC 规范，也不能默认套用到其他客户、工厂或工艺标准。新增/调整规则时，必须把依据、适用范围和项目参数放在 SICAR 框架中说明，不得把某一工程的偶然做法直接提升为通用规则。
+
+现有规则按 SICAR 检查域归档如下（共 45 条；`rules.md` 是从规则元数据自动生成的明细清单，勿手改）：
+
+| SICAR 检查域（规则分类） | 当前规则 | 规则数 |
+|---|---|---:|
+| 命名与结构 | N02 | 1 |
+| 程序块调用 | C01、C03 | 2 |
+| 安全程序 | A01–A14、R04、R08、R09 | 17 |
+| 机器人程序 | C02、R06、R11、R12、R14、R16、R17 | 7 |
+| Graph 程序 | G01、G02 | 2 |
+| 输送/驱动器 | C04、C05 | 2 |
+| 阀岛/气缸/传感器 | C06、C07、T02 | 3 |
+| 完成信号 | R07、R10 | 2 |
+| 断电保持 | R01、R02、R05 | 3 |
+| PLC 变量 | T01 | 1 |
+| 硬件组态/网络 | R15 | 1 |
+| 报警与 ProDiag | D02、R03 | 2 |
+| 调试与屏蔽 | D01 | 1 |
+| 模式区配置 | N01 | 1 |
+| AGV/物流接口 | 暂无规则 | 0 |
+| LineMES 能源采集 | 暂无规则 | 0 |
+
+规则体系分三层，维护时不得混用：
+
+1. **规则逻辑**：`src/tia_review/rules/impl/` 中逐条规则负责判定；规则通过 `Rule.framework` 归属 `sicar` 或 `eddi`，执行时必须按框架隔离。
+2. **标准分类与参数**：框架注册表见 `standards/frameworks.json`；SICAR 分类/参数沿用 `standards/categories.json` 与 `standards/*.json`，EDDI 分类/参数单独放 `standards/eddi/`。任何 EDDI 规则不得读取或继承 SICAR 参数。
+3. **项目 profile**：SICAR profile 位于 `standards/profiles/`，其他框架使用各自目录内的 profile；profile 仅覆盖所属框架的参数，不改规则逻辑。
+4. **证据与准入**：每条规则必须有依据、匹配对象计数和正反例测试；按项目确认的例外必须可追溯，不能靠静默跳过。
+
+多标准框架当前已登记 `sicar` 和 `eddi`。现有 45 条规则全部属于 SICAR；EDDI 目前只有独立配置入口和空分类清单，尚未建立可运行规则。新增 EDDI 规则前，先根据 EDDI 标准确认分类、参数、profile 与正反例；不得把 SICAR 规则改名或默认复制为 EDDI 规则。`check` 必须显式传 `--standard sicar|eddi`；选择尚无规则的 EDDI 时明确返回“没有可运行规则”，绝不回退到 SICAR。
+
+当前 SICAR profile 状态：RF（`plc19_rf`）和 UB（`plc13_ub`）已由工程实测验证并可自动识别；FE、MB、L3 均为待实测模板，不得描述为已验证标准。`--profile auto` 只尝试选择所选标准的 profile，无法确认目标项目采用哪套检查标准；未唯一识别时会落到该标准的默认参数。`--profile none` 也只是关闭 profile 覆盖，**不等于关闭当前所选框架的规则或切换检查标准**。EDDI profile 需在 EDDI 标准和项目资料确认后单独建设。
+
+## 0.2 使用检查前必须完成标准确认（对话流程）
+
+任何 Agent/助手在对项目运行 `check` 或输出静态检查结论前，必须先确认本次项目适用的标准。不得仅凭 PLC 编号、文件夹名、变量名或 `--profile auto` 推断用户已同意使用 SICAR 规则。
+
+1. **先告知规则来源及边界**：明确告诉使用者：“当前 45 条静态规则是按 T1TP 现场 SICAR 标准建立的，适用于 SICAR 类焊装工程，不是通用 PLC 标准。”
+2. **询问本次标准**：使用 `ask_user` 对话确认，不要把问题藏在普通说明或检查结果里。建议选项：
+   - 按当前 T1TP SICAR 静态规则检查；
+   - 目标工程采用 EDDI 标准，准备建立独立的 EDDI 静态规则；
+   - 目标工程采用其他标准，准备建立一套新的静态规则；
+   - 尚不确定，需要先确认标准资料/项目范围。
+3. **选择 SICAR 时确认工程 profile 和检查范围**：
+   - 确认工艺段/工程身份；RF、UB 可使用已验证 profile。
+   - FE、MB、L3 目前只是模板。若用户选择这些工艺段，先告知模板未实测验证，并确认是按模板试运行、先补齐参数，还是暂不执行；不得把模板结果当作已验证合规结论。
+   - 确认是否全量运行或只检查指定规则/分类，以及是否有本项目的 `--zone-map` 等输入。明确标准后才运行规则。
+4. **选择其他标准时停止套用现有规则**：不要以 `--profile none`、默认 profile 或排除少数分类来伪装成新标准。EDDI 已有独立框架入口，但当前没有正式分类和规则；选 EDDI 时先停止检查，并用对话确认新规则建设的起点：提供标准/图纸/评审表等依据、提供代表性导出工程以提取现行约定、先梳理检查域与适用范围，或从用户指定检查项开始。随后只在 EDDI 独立目录建立标准参数、分类、profile、规则映射和测试；未经用户确认及正反例验证，不启用为正式规则。
+5. **标准不明确时不做合规判断**：可先整理已提供的标准资料和工程事实、列出待确认项，但不能运行 SICAR 规则并把结果称为目标标准检查结论。
+6. **记录确认结果**：在本轮对话中记录用户确认的标准、工程/工艺段、profile 状态、规则范围和未覆盖项；每个新工程/新标准都重新核对，不沿用其他工程的确认。
+
+用户直接运行 CLI 时，CLI 本身不会弹出上述对话确认；操作者必须先完成标准确认，再显式选择合适的 profile/范围。助手通过对话代为运行时，必须使用 `ask_user` 完成确认。
 
 ---
 
@@ -110,7 +166,7 @@ python -m tia_review report --model model --out rpt
 ```
 
 > **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/aml.py`、`report/checklist.py`（`parse/tags.py` 已在 B15 创建）。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
-> **standards/ 现状**：除 `categories.json` / `rule_ids.json` / 原有 `safety_*` 外，B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 跨区口径；**区—设备映射不写死**，由工程师按项目用 `check --zone-map <json>` 输入，模板见 `zone_map.template.json`）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）；B19 新增 `valve_checks.json`（C06 传感器类型/必配字段、C07 阀岛互锁管脚）。
+> **standards/ 现状**：`frameworks.json` 注册检查框架；SICAR 沿用根目录 `categories.json`、`rule_ids.json` 与各规则标准 JSON；EDDI 独立配置目录为 `standards/eddi/`（目前仅有空的 `categories.json`，不含 EDDI 检查规则或标准参数）。B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 跨区口径；**区—设备映射不写死**，由工程师按项目用 `check --standard sicar --zone-map <json>` 输入，模板见 `zone_map.template.json`）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）；B19 新增 `valve_checks.json`（C06 传感器类型/必配字段、C07 阀岛互锁管脚）。
 
 **命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
 
@@ -360,7 +416,9 @@ tia-review version-check --in <export_dir>
 tia-review parse         --in <export_dir> --out <model_dir>
 tia-review report        --model <model_dir> --out <report_dir>
 tia-review verify        --model <model_dir> --golden <json>
-tia-review check         --in <export_dir> --out <report_dir>   # --only/--status/--author/--category/--exclude-category/--list-categories/--profile/--zone-map
+tia-review check         --standard <sicar|eddi> --in <export_dir> --out <report_dir>
+                                                               # --only/--status/--author/--category/--exclude-category/--list-categories/--profile
+                                                               # --zone-map（当前仅 SICAR）
 ```
 
 | 退出码 | 含义 |
@@ -515,6 +573,7 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | **B17** | **P1-3 D02**（评审表 17） | `rules/impl/D02_prodiag_modes.py`、`standards/prodiag_d02.json`、`tests/test_rule_D02.py` | ✅ 新增 D02，总数 **43**；✅ RF-PLC19：20 个 ProDiag 实例覆盖 OPMODE01–10，PD1+ROBPD1 成对，命名/路径一致，阀岛 Merr+Mtxt 齐全；⚠️ FB 内容/报警语义人工；✅ 48 个测试文件 / 300 个测试函数全绿 |
 | **B18** | **焊装工艺 profile**（真实案例优化） | `profile.py`、`standards/profiles/{catalog,plc19_rf,plc13_ub,fe,mb,l3_front_dash_water_tank,l3_front_floor}.json`、`rules/naming.py`、`tests/test_profile.py` | ✅ `check --profile auto` 按工艺站标识自动识别 RF/UB；✅ RF/UB 已验证；FE/MB/L3 为 template，参数待导出实测；调整线不接；✅ UB profile 覆盖 5 模式、`91.UserDefine`、UB 安全区映射、子工位别名、诊断命名、GlobalDB 保持范围；✅ PLC13 由 **74 error/105 warn** 降至 **22 error/46 warn**；✅ RF 保持 **9 error/19 warn**；✅ 49 个测试文件 / 305 个测试函数全绿 |
 | **B19** | **C06/C07 阀岛传感器与气缸互锁**（现场追加） | `rules/impl/C06_sensor_check_conditions.py`、`C07_valve_interlock_true.py`、`standards/valve_checks.json`、`tests/test_rule_C06.py`、`tests/test_rule_C07.py` | ✅ 新增 C06/C07，总数 **45**；✅ C06：传感器 `LSicar_PartPresent*` 必须在本块内配置 `interface.checkON/checkOFF`，RF-PLC19 发现 22 个传感器共 **44 条 error**（VU02/VU03 各 7 个、VU04/VU05 各 4 个）；✅ C07：79 个阀岛调用，`enableWork/enableHome` 直连 TRUE **0 处**；✅ 51 个测试文件 / 314 个测试函数全绿 |
+| **B20** | **SICAR/EDDI 多标准框架隔离** | `frameworks.py`、`rules/base.py`、`rules/registry.py`、`rules/categories.py`、`profile.py`、`cli.py`、`standards/frameworks.json`、`standards/eddi/categories.json`、`tests/test_frameworks.py` | ✅ `check` 必须显式选择 `--standard`；✅ 规则、分类、参数与 profile 按框架隔离；✅ 现有规则归属 SICAR，EDDI 无配置时明确不运行 SICAR 规则；✅ 脚手架可指定框架 |
 | **C-0** | **项目基础信息与因果链**（**规划中，不写代码**） | `开发清单-项目基础信息与因果链.md`、`需求池.md`（P-01/P-02/P-04/P-07） | 📋 规划完成：明确 PLC→安全区→工位→设备→信号 四层因果链、五类关系（数量/编号/命名映射/包含邻接/跨 PLC 配对）、S1–S5 开发清单（模型校验→CLI→规则接线→向导→对账报告）。**触发案例**：PLC20 的 A14 映射写死（已改 `--zone-map`）、N01 模式数 10 vs 16、C01 站基址、A13/C02/R16/R17 因 `-YASKAWA` 后缀空转。实施前不得把项目数据写回 `standards/*.json` |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
@@ -574,9 +633,10 @@ class Rule:
     id: str                    # "N07"，与文件名强一致
     title: str                 # 一句话说明
     level: str                 # "error" | "warn" | "info"
-    category: str              # 16 类之一，见 standards/categories.json
+    framework: str             # "sicar" | "eddi"，必须归属一个标准框架
+    category: str              # 所属框架的类别，见对应 categories.json
     checkpoints: list[int]     # 对应评审表项号，如 [18]
-    basis: str                 # 依据（标准条款/教材页）
+    basis: str                 # 依据（所属标准条款/教材页）
     author: str                # 作者（谁改谁负责）
     status: str = "draft"      # draft | review | enabled  ← 只有 enabled 计入清单与评分
     requires: tuple[str, ...] = ()   # 依赖的 IR 能力，如 ("graph",) 或 ("db",)
@@ -590,7 +650,7 @@ class Rule:
 ### 12.4 脚手架生成器（降低上手门槛）
 
 ```
-python -m tia_review newrule N07 --title "块名前缀必须为 序号." --checkpoint 18 --level warn --author 张三
+python -m tia_review newrule N07 --standard sicar --title "块名前缀必须为 序号." --checkpoint 18 --level warn --author 张三
 ```
 一次生成 §13.1 的三个文件，含可运行的空白 `check()` 与两条断言骨架。**新人 5 分钟能交一条。**
 
@@ -598,13 +658,13 @@ python -m tia_review newrule N07 --title "块名前缀必须为 序号." --check
 
 | 命令 | 用途 |
 |---|---|
-| `tia-review check --only N07` | 只跑一条规则（开发时用） |
-| `tia-review check --status draft` | 跑草稿规则，不计分 |
-| `tia-review check --author 张三` | 只看某人的规则 |
-| `tia-review check --category safety` | **只跑某类规则**（可重复/逗号分隔，支持中文名或 alias） |
-| `tia-review check --exclude-category retention` | 排除某类规则（降噪） |
-| `tia-review check --list-categories` | 列出 16 类及规则数（不跑检查） |
-| `tia-review rules --md` | 扫描生成 `rules.md`（**不手写**，避免多人改同一份清单） |
+| `tia-review check --standard sicar --only N07` | 在指定标准中只跑一条规则（开发时用） |
+| `tia-review check --standard sicar --status draft` | 跑该标准的草稿规则，不计分 |
+| `tia-review check --standard sicar --author 张三` | 只看该标准下某人的规则 |
+| `tia-review check --standard sicar --category safety` | **只跑该标准某类规则**（可重复/逗号分隔，支持中文名或 alias） |
+| `tia-review check --standard sicar --exclude-category retention` | 排除该标准某类规则（降噪） |
+| `tia-review check --standard sicar --list-categories` | 列出所选标准的分类及规则数（不跑检查） |
+| `tia-review rules --md` | 扫描生成含标准归属的 `rules.md`（**不手写**） |
 
 **准入条件（缺一不可）**：≥2 条断言（正例不报 + 反例必报）、元数据齐全、`requires` 声明正确、无硬编码常量。
 
@@ -613,12 +673,11 @@ python -m tia_review newrule N07 --title "块名前缀必须为 序号." --check
 块号、块名、管脚名、阈值、允许常量一律进 `standards/*.json`，规则代码**禁止硬编码**。
 标准改版时只改 JSON；多人同时新增常量时按 `standards/<类别>.json` 分文件，减少冲突。
 
-**规则分类**（16 类）是常量，统一登记在 `standards/categories.json`；规则元数据写 canonical 中文名，
-命令行可用 alias（如 `safety`/`robot`/`retention`）。新增分类先改 JSON，再给规则补 `category`。
+规则分类按标准隔离：SICAR 分类登记在 `standards/categories.json`，EDDI 及其他标准登记在各自目录的 `categories.json`；规则元数据写所属标准中的 canonical 名称，命令行可用该标准的 alias（如 SICAR 的 `safety`/`robot`/`retention`）。新增分类先改对应框架的 categories JSON，再给规则补 `framework` 和 `category`。
 
 ### 12.7 PR 门禁
 
-- **新增规则 PR 只允许新增文件**（`git diff --name-status` 里不得出现对既有规则文件的修改；`rules/registry.py`、`cli.py` 不得改动）
+- **新增规则实现 PR 只新增规则/测试/fixture 文件**（`git diff --name-status` 里不得出现对既有规则实现的修改；`rules/registry.py`、`cli.py` 不得改动）。新增标准类别或参数时，先单独提交对应框架的 standards 配置，再开发规则。
 - 规则文件名 `ID_关键词.py`，ID 与 `Rule.id` 一致；ID 全局唯一，分配表见 `standards/rule_ids.json`
 - 改别人的规则必须在该 PR 里写明原因并 @ 原作者
 

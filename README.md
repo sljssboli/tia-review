@@ -2,7 +2,7 @@
 
 > **TIA Portal 工程静态检查工具**：把 PLC 工程只读导出为 SimaticML XML，离线解析成 IR，再用可插拔规则做合规检查。
 >
-> 面向焊装线 SICAR 类工程：安全程序、用户程序站结构、模式区配置、PN/PN 安全交换、断电保持、ProDiag 绑定、Graph 流程、机器人管脚与完工信号。
+> 当前已实现 T1TP 现场 SICAR 焊装规则；同时提供 SICAR/EDDI 相互隔离的标准框架入口。EDDI 规则集需依据 EDDI 标准和项目资料另行建立。
 
 ---
 
@@ -10,9 +10,10 @@
 
 | 项 | 数值 |
 |---|---|
-| 规则 | **45 条**（`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
-| 规则分类 | **16 类**，支持 include / exclude 开关 |
-| 测试 | **51 个测试文件 / 314 个测试函数**，全部通过 |
+| 标准框架 | `sicar`（45 条 SICAR 规则）与 `eddi`（框架入口已建，规则/分类待梳理） |
+| SICAR 规则 | **45 条**（`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
+| SICAR 规则分类 | **16 类**，支持 include / exclude 开关 |
+| 测试 | **52 个测试文件**，全部通过 |
 | 依赖 | **零第三方依赖**（仅 Python 标准库） |
 | 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
 | 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
@@ -92,8 +93,10 @@ python -m tia_review report --model model  --out rpt
 
 ### 4. 跑规则
 
+> **标准适用性确认**：当前 45 条静态规则均按 T1TP 现场 SICAR 标准建立，适用于 SICAR 类焊装工程，不是通用 PLC 标准。运行前先确认目标工程确实采用这套标准，并选择对应工艺 profile；RF/UB profile 已验证，FE/MB/L3 仍是待实测模板。`--profile auto` 只选择 profile，不会确认项目标准。对话使用流程见 [AGENTS.md](AGENTS.md) §0.2。
+
 ```powershell
-python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
+python -m tia_review check --standard sicar --in C:\tx\run1 --out 检查结果-全规则
 ```
 
 产物：
@@ -111,23 +114,30 @@ python -m tia_review check --in C:\tx\run1 --out 检查结果-全规则
 | `tia-review parse --in <导出目录> --out <model>` | 解析成 IR（`blocks.jsonl` / `parse-report.json`） |
 | `tia-review report --model <model> --out <rpt>` | 生成覆盖率与缺口报告 |
 | `tia-review verify --model <model> --golden <json>` | 与解析基线逐项断言 |
-| `tia-review check --in <导出目录> --out <rpt>` | 跑规则，输出 MD/CSV（A14 区—设备映射用 `--zone-map <json>` 由工程师按项目输入，未提供时 A14 只做通用检查） |
-| `tia-review check ... --profile <auto\|plc19_rf\|plc13_ub>` | 按工程 profile 套用对应标准（默认 auto） |
-| `tia-review rules [--md]` | 列出规则或生成 `rules.md` |
-| `tia-review newrule <ID> ...` | 生成规则三件套骨架 |
+| `tia-review check --standard <sicar\|eddi> --in <导出目录> --out <rpt>` | 必须显式选择标准框架，运行该框架规则并输出 MD/CSV |
+| `tia-review check --standard sicar ... --profile <auto\|plc19_rf\|plc13_ub>` | 在 SICAR 框架内按工艺 profile 覆盖项目参数（默认 auto） |
+| `tia-review rules [--standard <sicar\|eddi>] [--md]` | 列出指定标准规则；省略标准时列出全部规则并显示归属 |
+| `tia-review newrule <ID> --standard <sicar\|eddi> ...` | 在指定标准分类下生成规则三件套骨架 |
 
-`check` 常用选项：
+`check` 必须先选标准；以下示例均以 SICAR 为例：
 
 ```powershell
---only A05                 # 只跑一条
---category 安全程序         # 只跑一类（中文名或 alias）
---exclude-category retention,finish
---status draft             # 只跑草稿规则
---author 张三
---list-categories          # 列出 16 类及规则数
+--standard sicar --only A05                 # 只跑一条
+--standard sicar --category 安全程序         # 只跑一类（中文名或 alias）
+--standard sicar --exclude-category retention,finish
+--standard sicar --status draft             # 只跑草稿规则
+--standard sicar --author 张三
+--standard sicar --list-categories          # 列出所选标准的分类及规则数
 ```
 
 退出码：`0` 正常；`1` 完成但有 warning/未覆盖；`2` 参数错误；`3` 解析失败；`4` 存在 error 级 finding。
+
+### 多标准框架隔离
+
+- 当前 45 条规则全部属于 `sicar`；`eddi` 目前只有独立的框架注册和分类配置入口，尚无 EDDI 规则。
+- 每条规则通过 `framework` 元数据归属标准；类别、参数 JSON 和 profile 目录也按标准隔离。
+- `check` 必须传 `--standard sicar` 或 `--standard eddi`。EDDI 规则未建立时会明确提示无可运行规则，不会回退到 SICAR。
+- SICAR 参数位于 `standards/*.json`，EDDI 参数与分类位于 `standards/eddi/`；新标准规则必须依据 EDDI 标准和项目证据建立，不能复制 SICAR 口径。
 
 ---
 
@@ -150,16 +160,16 @@ profile 按焊装车间的工艺段/层级组织，不是按 PLC 编号组织：
 
 ```powershell
 # 默认自动识别
-python -m tia_review check --in ..\导出-V19-PLC13 --out rpt
+python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 --out rpt
 
 # 强制指定 / 关闭
-python -m tia_review check --in ..\导出-V19-PLC13 --out rpt --profile plc13_ub
-python -m tia_review check --in ..\导出-V19-PLC13 --out rpt --profile none
+python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 --out rpt --profile plc13_ub
+python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 --out rpt --profile none
 ```
 
-profile 文件在 `standards/profiles/*.json`，只覆盖 `standards/` 的标准段（模式数、UserDefine、安全区映射、命名归一化、保持范围），**不改规则代码**。
+SICAR profile 文件在 `standards/profiles/*.json`，只覆盖 SICAR 的标准参数段（模式数、UserDefine、安全区映射、命名归一化、保持范围），**不改规则代码**。其他标准只能读取各自框架目录下的 profile，不得共用 SICAR profile。
 
-## 规则清单（45 条）
+## SICAR 规则清单（45 条）
 
 | ID | 分类 | 规则 | 级别 |
 |---|---|---|---|
@@ -220,9 +230,9 @@ profile 文件在 `standards/profiles/*.json`，只覆盖 `standards/` 的标准
 调试与屏蔽、模式区配置、AGV/物流接口、LineMES 能源采集。
 
 ```powershell
-python -m tia_review check --list-categories
-python -m tia_review check --in C:\tx\run1 --out rpt --category safety
-python -m tia_review check --in C:\tx\run1 --out rpt --exclude-category retention,finish
+python -m tia_review check --standard sicar --list-categories
+python -m tia_review check --standard sicar --in C:\tx\run1 --out rpt --category safety
+python -m tia_review check --standard sicar --in C:\tx\run1 --out rpt --exclude-category retention,finish
 ```
 
 分类常量见 [`standards/categories.json`](standards/categories.json)。
@@ -232,7 +242,7 @@ python -m tia_review check --in C:\tx\run1 --out rpt --exclude-category retentio
 ## 写一条新规则
 
 ```powershell
-python -m tia_review newrule A14 --title "规则一句话" --checkpoint 65 `
+python -m tia_review newrule A14 --standard sicar --title "规则一句话" --checkpoint 65 `
     --level warn --basis "标准条款" --author 你的名字
 ```
 
@@ -244,7 +254,7 @@ tests/test_rule_A13.py                    # 断言：正例不报 + 反例必报
 tests/fixtures/A13/                       # 样本（可选，小样本 < 50 KB）
 ```
 
-规则元数据必须写全：`id / title / level / category / checkpoints / basis / author / status / requires`。
+规则元数据必须写全：`id / framework / title / level / category / checkpoints / basis / author / status / requires`。
 新增规则**只加文件、不改既有文件**；`rules/registry.py` 自动发现。
 
 ---
@@ -256,7 +266,7 @@ tests/fixtures/A13/                       # 样本（可选，小样本 < 50 KB�
 | `model/parse-report.json` | 块数、语句数、未支持元件、未解析条件、0 语句块、解析失败 |
 | `rpt/coverage.md` | 覆盖率与缺口（先看这个） |
 | `检查结果/check-report.md` | 每条规则的发现（MD） |
-| `检查结果/findings.csv` | 规则、级别、块、评审项、问题、证据（CSV） |
+| `检查结果/findings.csv` | 标准、规则、级别、块、评审项、问题、证据（CSV） |
 
 - **error**：确定的违规，需修。
 - **warn**：需人工确认的偏差/风险。

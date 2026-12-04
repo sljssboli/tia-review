@@ -34,12 +34,15 @@ def filter_rules(
     author: Optional[str] = None,
     categories: Optional[Iterable[str]] = None,
     exclude_categories: Optional[Iterable[str]] = None,
+    framework: Optional[str] = None,
 ) -> list[Rule]:
-    """only=指定 id；status=状态（默认仅 enabled）；author=作者；category=按类开关。"""
+    """按标准及元数据过滤；status 未指定时默认仅返回 enabled 规则。"""
     include = set(categories or [])
     exclude = set(exclude_categories or [])
     out = []
     for r in rules:
+        if framework and r.framework != framework:
+            continue
         if only and r.id != only:
             continue
         if author and r.author != author:

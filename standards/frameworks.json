@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "frameworks": [
+    {
+      "id": "sicar",
+      "label": "T1TP 现场 SICAR",
+      "directory": ".",
+      "categories": "categories.json",
+      "profiles": "profiles"
+    },
+    {
+      "id": "eddi",
+      "label": "EDDI",
+      "directory": "eddi",
+      "categories": "eddi/categories.json",
+      "profiles": "eddi/profiles"
+    }
+  ]
+}

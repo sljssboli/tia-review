@@ -25,6 +25,7 @@ class RuleContext:
     tags: list[Any] = field(default_factory=list)  # list[dict] 变量表，由 loader 注入
     profile: str = "default"  # 项目 profile 名（plc19_rf / plc13_ub / default）
     capabilities: set[str] = field(default_factory=set)
+    framework: str = "sicar"
 
     def retention(self, key: str) -> dict:
         return self.standard.get(key, {})
@@ -34,6 +35,7 @@ class Rule:
     """所有规则必须继承。子类不得定义 __init__。"""
 
     id: str = ""
+    framework: str = "sicar"
     title: str = ""
     level: str = "warn"          # error | warn | info
     category: str = ""           # 16 类之一，见 standards/categories.json
