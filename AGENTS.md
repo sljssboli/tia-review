@@ -1,7 +1,7 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1–B21 已完成**，已落地 SICAR 规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），SICAR **16 类可开关**，**56 个测试文件**；多标准框架已注册 SICAR/EDDI，EDDI 规则和分类待标准梳理。本地只读 Web 工作台已完成（不包含 TIA 导出）。工程师项目信息模型、对账门禁与首批规则接线已实现。A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）；B20 建立 SICAR/EDDI 独立规则、分类、标准参数与 profile 选择框架（EDDI 尚无正式规则）；B21 增加本机只读 Web 前端与标准确认流程。
+> 当前状态：**阶段 A、B1–B21 已完成**，已落地 SICAR 规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），SICAR **16 类可开关**，**56 个测试文件**；多标准框架已注册 SICAR/EDDI，EDDI 规则和分类待标准梳理。本地只读 Web 工作台已完成（不包含 TIA 导出）。工程师项目信息模型、对账门禁与首批规则接线已实现。A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）；B20 建立 SICAR/EDDI 独立规则、分类、标准参数与 profile 选择框架（EDDI 尚无正式规则）；B21 增加本机只读 Web 前端与标准确认流程；C-0–C-2 增加项目信息对账/Excel 模板、可选 C# 导出器与导出 A/B 对比（`tools/csharp/`，非运行必需）。
 > 当前事实以本文 §10、源码、`standards/` 与 `rules.md` 为准；立项时期的估算与旧验收文档不再作为事实依据。
 
 ---
@@ -121,6 +121,7 @@ python -m tia_review report --model model --out rpt
 | `CrossReference` | **仅 V19**（19 个类型）；V17 没有 |
 | 白名单 | V19 实测**不需要**登记即可附着；但 V20/V21 未知，别写死假设 |
 | 取工程方式 | **两种都可用**：①`-Project <xxx.ap19>` 无界面直开（实测 TIA 启动 11s + 打开 30s，不需要用户先开博途，**推荐**）；②附着已打开实例（需 TIA 已开该工程）。两种都只读、都 `Dispose` |
+| 可选 C# 导出器 | `tools/csharp/`：Windows 自带 `csc.exe`（.NET Framework 4.x）即可编译，**不需要** .NET SDK/NuGet；`Main` 必须 `[STAThread]` 且 x64（见坑 36）；exe 与 `--dll` 必须同版本 |
 
 ---
 
@@ -135,7 +136,9 @@ python -m tia_review report --model model --out rpt
 ├─ tools/
 │  ├─ probe_instances.ps1     # ✅ 已有：列实例 + 逐版本试附着（只读）
 │  ├─ export_group.ps1        # ✅ 已有：按块组导出
-│  └─ export_all.ps1          # 🆕 块+UDT+变量表+AML+DB快照+manifest
+│  ├─ export_all.ps1          # ✅ 块+UDT+变量表+AML+DB快照+manifest（含 -Compile 明细）
+│  ├─ compare_export.ps1      # ✅ PS/C# 导出 A/B 对比（文件清单 + SHA256 + 计数）
+│  └─ csharp/                 # ✅ 可选 C# 导出器（TiaExport.cs + build.ps1，仅 csc.exe）
 ├─ src/tia_review/
 │  ├─ ir.py                   # ★ 冻结契约（§4），其他人只 import
 │  ├─ errors.py               # TiaReviewError / ParseError / ProjectFatal
@@ -499,8 +502,8 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 |---|---|---|---|
 | 1 | V19 上解析出 0 条网络，无报错 | `FlgNet/v4 → v5` 命名空间升级 | **按本地名匹配**；未知版本报警 |
 | 2 | 24 个块导不出 | ProDiag 语言不支持导出 + F-OB 带 ProDiag 属性 | 接受为固有缺口；**这些块连文件都没有**，不是 0 字节 |
-| 3 | 升级到 V19 后突然多 30 个失败 | 块"不一致"（未编译） | 报错文本 `Inconsistent blocks ... cannot be exported`；**让用户先 Ctrl+B 编译全绿** |
-| 4 | `LoadFrom failed` | 用了 pwsh 7 或 32 位 | 必须 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` x64 |
+| 3 | 升级到 V19 后突然多 30 个失败 | 块"不一致"（未编译） | 报错文本 `Inconsistent blocks ... cannot be exported`；**让用户先 Ctrl+B 编译全绿**。`-Compile` 会把每条 `CompilerResult.Messages`（严重级/对象路径/文本）写进 `compile-report.json`，用来定位具体是哪些块、为什么不一致 |
+| 4 | `LoadFrom failed` | 用了 pwsh 7 或 32 位 | 必须 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` x64；四个 `tools/*.ps1` 开头已加宿主自检，非 5.1 或非 x64 会直接报错并给出正确命令行 |
 | 5 | `Add-Type -Path` 抛 `ReflectionTypeLoadException` | 已知 | 只用 `[Reflection.Assembly]::LoadFrom()` |
 | 6 | `SoftwareContainer` / `CaxProvider` 取不到 | PS 5.1 调不了泛型 | 反射 `MakeGenericMethod` |
 | 7 | 变量表导不全 | 只取根级 `TagTables` | 递归 `TagGroups.Groups` |
@@ -531,6 +534,9 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | 32 | 把 `opmodeNo := TRUE` / `numberPanelHmi := TRUE` 误报为类型错误 | SICAR 首实例常用 BOOL 常量，`TRUE` 与 `1` 等价、`FALSE` 与 `0` 等价 | 数值比较前归一 `TRUE/FALSE → 1/0`；只有非 0/1 才报 |
 | 33 | Graph 403 步全部“无动作”，G02/G03 无法判定 | 动作文本在 `Token/@Text` 属性上，`xmlio.text()` 读元素文本恒为空；`SvCoil/IlCoil` 只接电源轨时也被静默丢弃 | 改读 `@Text`；无写目标的 `TrCoil/SvCoil/IlCoil` 统一落成条件语句（`render(expr)`，实测为 `TRUE`） |
 | 34 | C03 若按“接口无默认值”自动判必填脚，会报 200+ 误报 | SICAR 大量 `cfg*` 可选输入没有默认值（`LSicar_PartPresent2S_PrD.cfgWarn` 在 211/211 调用点未接），接口默认值 ≠ 必填 | 必填脚只能来自 `standards/call_pins.json` 白名单（由口径确认单确认）；白名单为空时只出 info，不判违规 |
+| 35 | PS 5.1 下 `@($list[object])` 抛 `ArgumentException: 参数类型不匹配` | 本机 5.1.19041 实测：`.NET List[object]` 直接套数组子表达式会失败；`List[string]`/`List[int]` 正常 | 对 `List[object]` 用管道 `@($list \| Where-Object {...})` 或 `$list.ToArray()`，不要直接 `@($list)` |
+| 36 | C# 版导出停在 `new TiaPortal(...)` 不动（PS 版同一步骤正常） | Openness 要求调用线程是 **STA**；`powershell.exe` 控制台默认 STA，而 C# 控制台 `Main` 默认 MTA，构造 TIA 实例时挂起 | `Main` 加 `[STAThread]`；进程用 `/platform:x64` 编译（见 `tools/csharp/TiaExport.cs`） |
+| 37 | 同一工程两次导出，逐文件 SHA256 全部不同 | TIA 把导出时刻写进每个 XML 的 `<DocumentInfo><Created>` | 比对前归一化 `<Created>...</Created>`（`tools/compare_export.ps1` 已实现），其余字节必须全等 |
 
 ---
 
@@ -580,6 +586,7 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | **B21** | **本机只读 Web 工作台** | `web.py`、`web_ui/`、`profile.py`、`pyproject.toml`、`README.md`、`tests/test_web.py` | ✅ loopback 页面支持标准确认、解析/覆盖率报告、静态检查/报告与规则目录；✅ EDDI 无规则时禁用检查且不回退；✅ SICAR 与模板 profile 有适用边界确认；✅ 可选输入 SICAR 区—设备映射；✅ 同源/请求大小/内容类型门禁；✅ 不增加运行依赖，不含 TIA 导出操作 |
 | **C-0** | **项目基础信息与因果链** | `projectinfo.py`、`standards/project_info.schema.json`、`standards/project_info.example.json`、`web.py`、`web_ui/`、`cli.py`、`tests/test_projectinfo.py`、`tests/test_web.py` | ✅ 工程师向导采集 PLC/OPMODE/安全区及相邻/工位/设备层级/PN 对端/硬件；校验数量、父子、双向邻接及唯一性；确认后版本化保存并与已导出块、DB、变量表对账；SICAR CLI/Web 检查缺少或未对账资料时停止；A06/A13/A14/C01/C02/N01/R15/R16/R17 接入已确认字段。⚠️ 未登记设备的全量自动发现仍受工程命名/导出覆盖限制；对账报告必须展示缺口，不得宣称完整硬件盘点。A14 区—设备映射通过项目信息登记，不再使用旧 `--zone-map` 参数 |
 | **C-1** | **工程信息表格模板与反向生成** | `xlsx.py`、`projectinfo_tables.py`、`projectinfo_derive.py`、`web.py`、`web_ui/`、`standards/project_info.{schema,example}.json`、`tests/test_projectinfo_tables.py`、`tests/test_web_workbook.py` | ✅ 设备链路 `阀岛 → 阀片/传感器 → 气缸` 在页面预览且 Excel 设备表按链路排序（含只读层级/链路列）；✅ 8 个工作表模板可下载/导出/导入（纯标准库 xlsx，无第三方依赖）；✅ 新增 `hw_id`/`slot`/`channel`、`io_points`、`collision_zones`，校验引用、唯一性与跨表一致性，并以明细重算数量；✅ 从导出反向生成机器人/阀岛/传感器/阀片/干涉区/IO 草稿，无法推断项列为 gaps；⚠️ 草稿仍需工程师确认并对账，不得直接作为检查结论 |
+| **C-2** | **可选 C# 导出器与 A/B 对比** | `tools/csharp/TiaExport.cs`、`tools/csharp/build.ps1`、`tools/compare_export.ps1`、`tests/`（无 Python 改动） | ✅ 单文件 C# 5 源码，用 Windows 自带 `csc.exe` 编译（零 SDK/NuGet 依赖）；✅ 同一源码对 V16/V17/V19 程序集**全部编译通过**（反射逐成员核对 API 面）；✅ 真实工程 A/B：625/5 计数一致、625 文件归一化 SHA256 全等、`--self-test` 13/13；✅ 修掉两个真实坑：C# 默认 MTA 导致 `new TiaPortal` 挂起（需 `[STAThread]`）、编译时引用/运行时 `--dll` 版本必须一致；⚠️ 性能无实质收益（PS 147.1s / C# 130.0s，属噪声），建议仅作为对照实现保留，不替换 PS 主线 |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
 

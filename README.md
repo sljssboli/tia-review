@@ -77,6 +77,31 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\export_all.ps1 `
 
 > 也可以附着已打开的 TIA 实例：把 `-Project` 换成 `-ProjectNameLike "*PLC19*"`。
 > 导出路径建议用短根（如 `C:\tx\...`），避免 Windows 260 字符限制。
+> 脚本开头会自检宿主：非 PowerShell 5.1 x64 直接报错并给出正确命令行。
+> 产出：`index.csv`、`manifest.json`、`export-log.txt`；带 `-Compile` 时另有 `compile-report.json`（逐块编译状态 + 每条编译消息）。
+
+#### 可选：C# 导出器（A/B 验证）
+
+同一套导出逻辑有一个 C# 对等实现（`tools/csharp/TiaExport.cs`），用于对照验证与性能比较。它**不是**运行必需项，Python 侧与规则层完全不依赖它。
+
+```powershell
+# 1) 编译：用 Windows 自带的 csc.exe，不装 .NET SDK、不用 NuGet
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\csharp\build.ps1 -AllVersions
+#    或只编一个版本：-Dll "<...>\Portal V19\PublicAPI\V19\Siemens.Engineering.dll"
+
+# 2) 单独跑
+tools\csharp\bin\TiaExport-V19.exe --dll "<...>\V19\Siemens.Engineering.dll" `
+    --out C:\tx\cs --project "D:\...\xxx.ap19"
+
+# 3) 与 PS 版做 A/B（文件清单 + 逐文件 SHA256 + index 计数）
+powershell -File tools\compare_export.ps1 -Project "D:\...\xxx.ap19" `
+    -Dll "<...>\V19\Siemens.Engineering.dll" -Exe tools\csharp\bin\TiaExport-V19.exe `
+    -WorkRoot C:\tx\ab
+```
+
+实测（`QrSicar_Demo-PLCXXX-CN_V19`，V19）：两版均为 **625 成功 / 5 失败**、625 个导出文件清单一致；每个 XML 只有 `<DocumentInfo><Created>` 时间戳不同，归一化后逐文件 SHA256 **全等**。耗时（同机各跑一次）：PS 147.1s / C# 130.0s（墙钟 195s / 176s），差异主要来自 TIA 打开工程的波动，**未见量级提升**——导出耗时由 TIA 自身主导。详见 `tools\csharp\TiaExport.cs` 头注释。
+
+> 版本约束：C# exe 必须用**同一个** Openness 程序集编译与运行（V16/V17/V19 各自一份产物）；混用会打印版本不匹配警告。
 
 ### 3. 解析 + 覆盖率报告
 

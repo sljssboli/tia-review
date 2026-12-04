@@ -30,8 +30,23 @@
 #     -File tools\export_all.ps1 -Out C:\tx\run1 -ProjectNameLike "*PLC19*"
 $ErrorActionPreference = 'Stop'
 
+# 宿主自检：Openness 是 .NET Framework 程序集，只有 PowerShell 5.1 x64 能 LoadFrom
+# （pwsh 7 或 32 位进程会在加载时抛 ReflectionTypeLoadException，提前给出可执行的命令行）
+if (($PSVersionTable.PSVersion.Major -ne 5) -or -not [Environment]::Is64BitProcess) {
+    $curArch = if ([Environment]::Is64BitProcess) { 'x64' } else { 'x86' }
+    $selfPath = $PSCommandPath
+    if (-not $selfPath) { $selfPath = $MyInvocation.MyCommand.Path }
+    $msg = '需要 PowerShell 5.1 x64（当前 ' + $PSVersionTable.PSVersion + ' / ' + $curArch + '）：pwsh 7 与 32 位进程无法加载 Openness 程序集。'
+    $msg += "`n请改用：C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$selfPath`" ..."
+    throw $msg
+}
+
 $rows = New-Object System.Collections.Generic.List[object]
 $log = New-Object System.Collections.Generic.List[string]
+$compileStates = New-Object System.Collections.Generic.List[object]
+$compileMessages = New-Object System.Collections.Generic.List[object]
+$script:compileMessageCount = 0
+$startedAt = Get-Date
 function L([string]$s) { $log.Add([string]$s); Write-Output ([string]$s) }
 
 function SafeName([string]$n) {
@@ -76,6 +91,61 @@ function Get-TypeByName([string]$fullName) {
     return $null
 }
 
+# 跨版本安全取属性：V16/V17/V19 的 CompilerResultMessage 字段名不完全一致
+function Get-Field($obj, [string[]]$names) {
+    if ($null -eq $obj) { return $null }
+    foreach ($n in $names) {
+        try {
+            $v = $obj.$n
+            if ($null -ne $v) { return $v }
+        } catch { }
+    }
+    return $null
+}
+
+# 读 CompilerResult.Messages（"为什么不一致"的唯一可靠来源）：
+# 打印前 limit 条，全量留存到 compile-report.json；条数写进 $script:compileMessageCount
+function Read-CompilerMessages($res, [string]$label, [int]$limit = 20) {
+    $items = @()
+    try { $items = @($res.Messages | Where-Object { $null -ne $_ }) } catch { $items = @() }
+    $script:compileMessageCount = $items.Count
+    if ($items.Count -eq 0) { return }
+    $shown = 0
+    foreach ($m in $items) {
+        $sev = Get-Field $m @('State', 'MessageType', 'Severity')
+        $path = Get-Field $m @('Path', 'ObjectPath', 'Object')
+        $text = Get-Field $m @('Description', 'Text', 'Message')
+        if ($compileMessages.Count -lt 5000) {
+            $compileMessages.Add([pscustomobject]@{
+                Object = $label; Severity = [string]$sev; Path = [string]$path; Message = [string]$text
+            })
+        }
+        if ($shown -lt $limit) {
+            L ('    MSG ' + [string]$sev + ' ' + [string]$path + ' :: ' + [string]$text)
+            $shown++
+        }
+    }
+    if ($items.Count -gt $limit) {
+        L ('    ... 另有 ' + ($items.Count - $limit) + ' 条消息，完整清单见 compile-report.json')
+    }
+}
+
+function Add-CompileState($label, $state, [int]$messages, [int]$seconds) {
+    $compileStates.Add([pscustomobject]@{
+        Object = $label; State = $state; Messages = $messages; Seconds = $seconds
+    })
+}
+
+# 是否数据块：GlobalDB/InstanceDB 的 FullName 以 GlobalDB/InstanceDB 结尾，
+# 用 'DataBlock$' 匹配永远落空（曾导致 -WithDbSnapshot 静默导出 0 个快照）
+function Test-IsDataBlock($block) {
+    $t = $block.GetType()
+    for ($cur = $t; $null -ne $cur; $cur = $cur.BaseType) {
+        if ($cur.Name -eq 'DataBlock') { return $true }
+    }
+    return $false
+}
+
 # 编译单个对象（PLC 或块组）：只记日志，不返回值（避免 PowerShell 返回数组的歧义）
 function Compile-One($obj, [string]$label) {
     $ifType = Get-TypeByName 'Siemens.Engineering.Compiler.ICompilable'
@@ -87,11 +157,21 @@ function Compile-One($obj, [string]$label) {
         $res = $cp.Compile()
         $state = ''
         try { $state = [string]$res.State } catch { }
-        L ('  COMPILE ' + $label + ' → ' + $state + '  ' + [int]((Get-Date) - $t0).TotalSeconds + 's')
+        $secs = [int]((Get-Date) - $t0).TotalSeconds
+        L ('  COMPILE ' + $label + ' → ' + $state + '  ' + $secs + 's')
+        Read-CompilerMessages $res $label
+        if ($script:compileMessageCount -eq 0 -and $state -ne 'Success') {
+            L '    （该版本未提供 CompilerResult.Messages，或消息集合为空）'
+        }
+        Add-CompileState $label $state $script:compileMessageCount $secs
     } catch {
         $m = $_.Exception.Message
         if ($null -ne $_.Exception.InnerException) { $m = $_.Exception.InnerException.Message }
         L ('  COMPILE ' + $label + ' → FAIL: ' + $m)
+        Add-CompileState $label 'FAIL' 0 ([int]((Get-Date) - $t0).TotalSeconds)
+        $compileMessages.Add([pscustomobject]@{
+            Object = $label; Severity = 'FATAL'; Path = ''; Message = $m
+        })
     }
 }
 
@@ -105,7 +185,7 @@ function Compile-Plc($sw, [string]$plcName) {
     foreach ($g in @($sw.BlockGroup.Groups)) {
         $gn = ''
         try { $gn = $g.Name } catch { }
-        if ($gn -match 'Safe') { L ('  SKIP 安全组: ' + $gn); continue }
+        if ($gn -match 'Safe') { L ('  SKIP 安全组: ' + $gn); Add-CompileState ('SKIP:' + $gn) 'SKIPPED' 0 0; continue }
         Compile-One $g $gn
         $n++
     }
@@ -122,7 +202,7 @@ function Parse-Blocks($group, [string]$relPath, [string]$plcRoot, [string]$plcNa
         try {
             $b.Export($file, [Siemens.Engineering.ExportOptions]::None)
             Add-Row 'Block' $plcName $relPath $b.Name $lang $file (Get-Item -LiteralPath $file).Length ''
-            if ($WithDbSnapshot -and $b.GetType().FullName -match 'DataBlock$') {
+            if ($WithDbSnapshot -and (Test-IsDataBlock $b)) {
                 $snap = Get-GenericService $b ([Siemens.Engineering.SW.Blocks.InterfaceSnapshot])
                 if ($null -ne $snap) {
                     $sdir = Join-Path $plcRoot (Join-Path 'DB snapshot' $relPath)
@@ -315,6 +395,21 @@ $byKind = @($rows | Group-Object Kind | Sort-Object Name | ForEach-Object {
 $summary['counts'] = $byKind
 $summary['total'] = $rows.Count
 $summary['failed'] = $bad
+$summary['elapsed_seconds'] = [math]::Round(((Get-Date) - $startedAt).TotalSeconds, 1)
+
+if ($compileStates.Count -gt 0) {
+    # 注意：PS 5.1 下 @($list[object]) 会抛“参数类型不匹配”，必须用 ToArray()
+    $compileReport = [ordered]@{
+        generated = (Get-Date).ToString('s')
+        mode      = $summary.mode
+        objects   = $compileStates.ToArray()
+        messages  = $compileMessages.ToArray()
+    }
+    $compileReport | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $Out 'compile-report.json') -Encoding UTF8
+    $summary['compile_report'] = 'compile-report.json'
+    L ('COMPILE: 明细 → compile-report.json（对象 ' + $compileStates.Count + '，消息 ' + $compileMessages.Count + '）')
+}
+
 $summary | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Out 'manifest.json') -Encoding UTF8
 
 L ('Exported OK = ' + $ok + '   Failed = ' + $bad)

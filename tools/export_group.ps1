@@ -9,6 +9,18 @@
 # 用法（V17/V18/V19/V20 只需换 -Dll）：
 #   powershell.exe -File export_group.ps1 -Out C:\tx\v19 -Group "_SICAR_Types_PLC" -Dll "...\Portal V19\PublicAPI\V19\Siemens.Engineering.dll"
 $ErrorActionPreference = 'Stop'
+
+# 宿主自检：Openness 是 .NET Framework 程序集，只有 PowerShell 5.1 x64 能 LoadFrom
+# （pwsh 7 或 32 位进程会在加载时抛 ReflectionTypeLoadException，提前给出可执行的命令行）
+if (($PSVersionTable.PSVersion.Major -ne 5) -or -not [Environment]::Is64BitProcess) {
+    $curArch = if ([Environment]::Is64BitProcess) { 'x64' } else { 'x86' }
+    $selfPath = $PSCommandPath
+    if (-not $selfPath) { $selfPath = $MyInvocation.MyCommand.Path }
+    $msg = '需要 PowerShell 5.1 x64（当前 ' + $PSVersionTable.PSVersion + ' / ' + $curArch + '）：pwsh 7 与 32 位进程无法加载 Openness 程序集。'
+    $msg += "`n请改用：C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$selfPath`" ..."
+    throw $msg
+}
+
 $log = New-Object System.Collections.Generic.List[string]
 function L([string]$s) { $log.Add([string]$s); Write-Output ([string]$s) }
 

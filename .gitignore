@@ -6,5 +6,6 @@
 *.egg-info/
 __pycache__/
 *.pyc
+/tools/csharp/bin/
 /导出-*/
 .gh_token
