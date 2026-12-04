@@ -2,6 +2,8 @@
 /model/*
 !/model/project.json
 !/model/parse-report.json
+/projects/
+*.egg-info/
 __pycache__/
 *.pyc
 /导出-*/

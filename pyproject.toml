@@ -11,6 +11,10 @@ dependencies = []          # 硬约束：零第三方依赖（AGENTS.md §1.3）
 
 [project.scripts]
 tia-review = "tia_review.cli:main"
+tia-review-ui = "tia_review.web:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+tia_review = ["web_ui/*.html", "web_ui/*.css", "web_ui/*.js"]

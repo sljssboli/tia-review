@@ -7,7 +7,7 @@
     28
   ],
   "basis": "评审表 28：区域安全给相应区域的机器人、驱动器、电磁阀的安全是否进行区分",
-  "note": "区—设备映射是每个项目由工程师输入的预设（check --zone-map <json>），本文件不写死任何项目的数据；未提供时 A14 只做跨区引用/本区字段/重复赋值检查。示例见 standards/zone_map.template.json。跨区 OR 仍按口径判 error，不设例外。",
+  "note": "区—设备映射由工程师确认的项目项目信息提供，切勿在标准文件中写入项目数据；未提供项目信息时不运行 SICAR 静态检查。跨区 OR 仍按口径判 error，不设例外。",
   "zone_regex": "^SafetyZone(\\d{2})_Out$",
   "device_output_regex": "(?i)^(.+?)_(ESTOP_OutPut|SafetyDoor_OutPut)$",
   "required_fields": {

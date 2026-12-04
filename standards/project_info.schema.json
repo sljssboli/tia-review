@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "tia-review project info",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema", "revision", "draft", "confirmed_by", "confirmed_at", "profile",
+    "plc", "counts", "opmodes", "zones", "stations", "devices", "pn_pairs",
+    "reserved", "fdi_module"
+  ],
+  "properties": {
+    "schema": {"const": 1},
+    "revision": {"type": "integer", "minimum": 1},
+    "draft": {"const": false},
+    "confirmed_by": {"type": "string", "minLength": 1},
+    "confirmed_at": {"type": "string", "format": "date-time"},
+    "profile": {"type": "string", "minLength": 1},
+    "plc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "number", "tia_version"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "number": {"type": "integer", "minimum": 1},
+        "tia_version": {"type": "string", "minLength": 1}
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["zones", "stations", "robots", "drivers", "valve_islands", "sensors", "valve_pieces", "cylinders"],
+      "properties": {
+        "zones": {"type": "integer", "minimum": 1},
+        "stations": {"type": "integer", "minimum": 1},
+        "robots": {"type": "integer", "minimum": 0},
+        "drivers": {"type": "integer", "minimum": 0},
+        "valve_islands": {"type": "integer", "minimum": 0},
+        "sensors": {"type": "integer", "minimum": 0},
+        "valve_pieces": {"type": "integer", "minimum": 0},
+        "cylinders": {"type": "integer", "minimum": 0}
+      }
+    },
+    "opmodes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count", "panels"],
+      "properties": {
+        "count": {"type": "integer", "minimum": 1},
+        "panels": {
+          "type": "object",
+          "additionalProperties": {"type": "array", "items": {"type": "integer", "minimum": 1}}
+        }
+      }
+    },
+    "zones": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "allOf": [
+          {
+            "if": {
+              "properties": {"type": {"const": "robot"}},
+              "required": ["type"]
+            },
+            "then": {
+              "properties": {"block": {"minLength": 1}}
+            }
+          }
+        ],
+        "additionalProperties": false,
+        "required": ["id", "name", "adjacent", "expected_device_count", "devices"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "name": {"type": "string", "minLength": 1},
+          "adjacent": {"type": "array", "items": {"type": "string"}},
+          "expected_device_count": {"type": "integer", "minimum": 0},
+          "devices": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "stations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "zone", "opmode", "block_base", "aliases", "kind", "expected_counts"],
+        "properties": {
+          "code": {"type": "string", "minLength": 1},
+          "zone": {"type": "string", "minLength": 1},
+          "opmode": {"type": "string"},
+          "block_base": {"type": "integer", "minimum": 1},
+          "aliases": {"type": "array", "items": {"type": "string"}},
+          "kind": {"type": "string", "minLength": 1},
+          "expected_counts": {"$ref": "#/$defs/stationCounts"}
+        }
+      }
+    },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id", "type", "station", "zone", "parent", "block", "prodiag",
+          "safety_outputs", "expected_children"
+        ],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "type": {
+            "enum": [
+              "robot", "driver", "valve_island", "sensor", "valve_piece", "cylinder",
+              "conveyor", "press", "agv", "scanner",
+              "safety_door", "light_curtain", "push_button", "other"
+            ]
+          },
+          "station": {"type": "string"},
+          "zone": {"type": "string", "minLength": 1},
+          "parent": {"type": "string"},
+          "block": {"type": "string"},
+          "prodiag": {"type": "string"},
+          "safety_outputs": {"type": "array", "items": {"type": "string"}},
+          "expected_children": {"type": "object"},
+          "hw_id": {"type": "string"},
+          "slot": {"type": ["integer", "null"], "minimum": 0},
+          "channel": {"type": "string"}
+        }
+      }
+    },
+    "io_points": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["device", "direction", "address", "signal"],
+        "properties": {
+          "device": {"type": "string", "minLength": 1},
+          "direction": {"enum": ["DI", "DO", "AI", "AO"]},
+          "address": {"type": "string", "minLength": 1},
+          "signal": {"type": "string", "minLength": 1},
+          "description": {"type": "string"}
+        }
+      }
+    },
+    "collision_zones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["robot", "zone"],
+        "properties": {
+          "robot": {"type": "string", "minLength": 1},
+          "zone": {"type": "integer", "minimum": 1},
+          "peer_robot": {"type": "string"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "pn_pairs": {"type": "array", "items": {"$ref": "#/$defs/pnPair"}},
+    "reserved": {"type": "object", "additionalProperties": {"type": "boolean"}},
+    "fdi_module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "channels_per_module"],
+      "properties": {
+        "type": {"type": "string", "minLength": 1},
+        "channels_per_module": {"type": "integer", "minimum": 1}
+      }
+    }
+  },
+  "$defs": {
+    "stationCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["robots", "drivers", "valve_islands", "sensors", "valve_pieces", "cylinders"],
+      "properties": {
+        "robots": {"type": "integer", "minimum": 0},
+        "drivers": {"type": "integer", "minimum": 0},
+        "valve_islands": {"type": "integer", "minimum": 0},
+        "sensors": {"type": "integer", "minimum": 0},
+        "valve_pieces": {"type": "integer", "minimum": 0},
+        "cylinders": {"type": "integer", "minimum": 0}
+      }
+    },
+    "pnPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["peer_plc", "peer_name", "recv_bytes", "send_bytes", "dp_id"],
+      "properties": {
+        "peer_plc": {"type": "integer", "minimum": 1},
+        "peer_name": {"type": "string", "minLength": 1},
+        "recv_bytes": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+        "send_bytes": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+        "dp_id": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["recv", "send"],
+          "properties": {
+            "recv": {"type": "integer", "minimum": 0},
+            "send": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    }
+  }
+}

@@ -73,6 +73,17 @@ def test_eddi_check_does_not_run_sicar_rules():
     assert "没有可运行的规则" in stderr.getvalue()
 
 
+def test_sicar_check_requires_project_info():
+    args = build_parser().parse_args([
+        "check", "--standard", "sicar", "--in", "export", "--out", "report",
+    ])
+    stderr = io.StringIO()
+    with contextlib.redirect_stderr(stderr):
+        result = cmd_check(args)
+    assert result == EXIT_ARGS
+    assert "--project-info" in stderr.getvalue()
+
+
 if __name__ == "__main__":
     for name, value in sorted(globals().items()):
         if name.startswith("test_") and callable(value):

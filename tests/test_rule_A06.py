@@ -14,7 +14,12 @@ STD = {"safety_pins": {"value_rules": {
     "ESTOP1": {"ACK_NEC": {"expect": "true"}},
     "SFDOOR": {"ACK_NEC": {"expect": "true"}, "OPEN_NEC": {"expect": "false"}},
     "MUT_P": {"ENABLE": {"expect": "true"}, "STOP": {"expect": "false"},
-              "DISCTIM1": {"expect": "500ms"}, "DISCTIM2": {"expect": "500ms"}}}}}
+              "DISCTIM1": {"expect": "500ms"}, "DISCTIM2": {"expect": "500ms"}}},
+    "fdi_module_channels": {
+        "device": "SFDOOR",
+        "independent_pins": ["IN1", "IN2"],
+        "shared_channel_types": ["ET200SP"],
+    }}}
 
 STD_ZONE = {"safety_pins": {
     "value_rules": STD["safety_pins"]["value_rules"],
@@ -35,9 +40,9 @@ def _block(name, pin_values, zone="01"):
     return SimpleNamespace(name=f"SafetyZone{zone}_In", group_path="02.SafeOB", networks=[net])
 
 
-def _run(blocks, standard=None):
+def _run(blocks, standard=None, project_info=None):
     return A06SafetyPinValues().check(
-        RuleContext(standard=standard or STD, blocks=blocks))
+        RuleContext(standard=standard or STD, blocks=blocks, project_info=project_info))
 
 
 def _warn(f):
@@ -119,6 +124,22 @@ def test_zone_ok():
     zone_warns = [x.message for x in _warn(f) if "Zone" in x.message or "跨区" in x.message]
     assert not zone_warns, zone_warns
     assert any("安全门区维度" in x.message for x in f)
+
+
+def test_project_info_non_et200sp_requires_independent_fdi_channels():
+    block = _block("SFDOOR", {"IN1": '"DoorInput"', "IN2": '"DoorInput"'})
+    info = {"fdi_module": {"type": "ET200S"}}
+    findings = _run([block], project_info=info)
+    assert any(x.level == "error" and "IN1/IN2 接入同一信号" in x.message
+               for x in findings), [x.message for x in findings]
+
+
+def test_project_info_et200sp_allows_shared_diagnostic_channels():
+    block = _block("SFDOOR", {"IN1": '"DoorInput"', "IN2": '"DoorInput"'})
+    info = {"fdi_module": {"type": "ET200SP"}}
+    findings = _run([block], project_info=info)
+    assert not any(x.level == "error" and "IN1/IN2 接入同一信号" in x.message
+                   for x in findings), [x.message for x in findings]
 
 
 if __name__ == "__main__":

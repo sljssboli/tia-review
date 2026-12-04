@@ -113,6 +113,56 @@ class A06SafetyPinValues(Rule):
                 f"不符合 {bad} 个，无法判定 {unknown} 个",
                 level="info", evidence="按 safety_pins.json 的 value_rules 逐项核对"))
         out.extend(self._zone_scope(ctx, cfg))
+        out.extend(self._fdi_module_channels(ctx))
+        return out
+
+    def _fdi_module_channels(self, ctx: RuleContext) -> list[Finding]:
+        if not ctx.project_info:
+            return []
+        cfg = (ctx.standard.get("safety_pins") or {}).get("fdi_module_channels") or {}
+        device_name = cfg.get("device")
+        independent_pins = cfg.get("independent_pins") or []
+        if not device_name or len(independent_pins) != 2:
+            return []
+        module_type = ctx.project_info["fdi_module"]["type"]
+        shared_types = {
+            str(value).casefold() for value in cfg.get("shared_channel_types", [])
+        }
+        if module_type.casefold() in shared_types:
+            return [self.finding(
+                "全工程",
+                f"安全 F-DI 为 {module_type}；"
+                f"{'/'.join(independent_pins)} 按模块口径可共用",
+                level="info", evidence="project-info.fdi_module.type")]
+        checked = 0
+        out: list[Finding] = []
+        for block in ctx.blocks:
+            for network, name, instance, pins in iter_part_pins(block):
+                if name != device_name:
+                    continue
+                first = _norm((pins.get(independent_pins[0]) or {}).get("source"))
+                second = _norm((pins.get(independent_pins[1]) or {}).get("source"))
+                if not first or not second:
+                    out.append(self.finding(
+                        getattr(block, "name", ""),
+                        f"安全 F-DI {module_type} 的 {device_name} {clean_instance(instance)} "
+                        f"无法确认 {'/'.join(independent_pins)} 独立",
+                        level="warn", network=network, evidence=f"从站类型：{module_type}"))
+                    continue
+                checked += 1
+                if first == second:
+                    out.append(self.finding(
+                        getattr(block, "name", ""),
+                        f"安全 F-DI {module_type} 的 {device_name} {clean_instance(instance)} "
+                        f"{'/'.join(independent_pins)} 接入同一信号",
+                        level="error", network=network,
+                        evidence=f"{independent_pins[0]}={first}；"
+                                 f"{independent_pins[1]}={second}"))
+        out.append(self.finding(
+            "全工程",
+            f"安全 F-DI {module_type}：确认 {device_name} "
+            f"{'/'.join(independent_pins)} 独立 {checked} 个",
+            level="info", evidence="project-info.fdi_module.type"))
         return out
 
     def _zone_scope(self, ctx: RuleContext, cfg: dict) -> list[Finding]:

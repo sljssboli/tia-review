@@ -1,6 +1,7 @@
 {
   "version": 1,
   "note": "阀岛/气缸/传感器静态规则口径（C06/C07）。依据现场检查要求：所有传感器必须配置 checkON/checkOFF 条件；气缸打开/夹紧互锁不得直接接 TRUE。",
+  "valve_group_contains": "Valve",
   "sensor": {
     "fb_regex": "^LSicar_PartPresent",
     "interface_pin": "interface",

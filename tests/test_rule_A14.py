@@ -34,9 +34,10 @@ def _blk(name, statements=()):
         SimpleNamespace(index=1, statements=list(statements))])
 
 
-def _run(blocks, cfg=None):
+def _run(blocks, cfg=None, project_info=None):
     return A14SafetyZoneDevices().check(
-        RuleContext(standard={"safety_zone_devices": cfg or _cfg()}, blocks=blocks))
+        RuleContext(standard={"safety_zone_devices": cfg or _cfg()}, blocks=blocks,
+                    project_info=project_info))
 
 
 def _msgs(f, level="error"):
@@ -146,7 +147,7 @@ def test_no_outputs_warn():
     assert any("无法判定" in m for m in _msgs(f, "warn"))
 
 
-def test_zone_map_not_supplied_skips_mapping_and_reports_info():
+def test_project_mapping_not_supplied_skips_mapping_and_reports_info():
     """映射是工程师按项目输入的预设：未提供时不得按任何内置映射报错。"""
     cfg = _cfg(zone_devices={})
     blocks = [
@@ -161,7 +162,7 @@ def test_zone_map_not_supplied_skips_mapping_and_reports_info():
     assert any("未提供区—设备映射" in m for m in _msgs(f, "info")), _msgs(f, "info")
 
 
-def test_zone_map_supplied_only_checks_listed_zones():
+def test_project_mapping_only_checks_listed_zones():
     cfg = _cfg(zone_devices={"04": ["RF200_R01"]})
     blocks = [
         _blk("SafetyZone03_Out", [
@@ -174,21 +175,41 @@ def test_zone_map_supplied_only_checks_listed_zones():
     assert not any("Zone03 包含" in m for m in errs), errs
 
 
-def test_zone_map_file_merge(tmp_path=None):
-    import json
-    import tempfile
-    from tia_review.cli import _merge_zone_map
+def test_project_info_zone_map_and_adjacency():
+    project_info = {
+        "zones": [{"id": "03", "adjacent": ["05"]}, {"id": "05", "adjacent": ["03"]}],
+        "devices": [{"id": "RF020_R01", "zone": "03", "safety_outputs": [
+            "ESTOP_OutPut", "SafetyDoor_OutPut"]}],
+    }
+    blocks = [
+        _blk("SafetyZone03_Out", [
+            '"RF020_R01_ESTOP_OutPut" := "SafetyZone03.generalSafety.allEStopsOk";',
+            '"RF020_R01_SafetyDoor_OutPut" := "SafetyZone03.generalSafety.allPermOk" '
+            'AND "SafetyZone06.generalSafety.allPermOk";',
+        ]),
+    ]
+    findings = _run(blocks, cfg=_cfg(zone_devices={}), project_info=project_info)
+    assert any("跨区引用" in message for message in _msgs(findings))
 
-    path = Path(tempfile.mkdtemp()) / "zone_map.json"
-    path.write_text(json.dumps({
-        "zone_devices": {"03": ["RF020_R01"]},
-        "allowed_cross_zone": [["03", "RF020_R01", "ESTOP_OutPut"]],
-    }), encoding="utf-8")
-    standard: dict = {}
-    _merge_zone_map(standard, str(path))
-    sec = standard["safety_zone_devices"]
-    assert sec["zone_devices"] == {"03": ["RF020_R01"]}
-    assert sec["allowed_cross_zone"] == [["03", "RF020_R01", "ESTOP_OutPut"]]
+
+def test_project_info_adjacency_does_not_exempt_cross_zone_reference():
+    project_info = {
+        "zones": [{"id": "03", "adjacent": ["05"]}, {"id": "05", "adjacent": ["03"]}],
+        "devices": [{"id": "RF020_R01", "zone": "03", "safety_outputs": [
+            "ESTOP_OutPut", "SafetyDoor_OutPut"]}],
+    }
+    blocks = [
+        _blk("SafetyZone03_Out", [
+            '"RF020_R01_ESTOP_OutPut" := "SafetyZone03.generalSafety.allEStopsOk";',
+            '"RF020_R01_SafetyDoor_OutPut" := "SafetyZone03.generalSafety.allPermOk" '
+            'AND "SafetyZone05.generalSafety.allPermOk";',
+        ]),
+    ]
+    findings = _run(blocks, cfg=_cfg(zone_devices={}), project_info=project_info)
+    errors = _msgs(findings)
+    assert any("跨区引用" in message for message in errors), errors
+    assert any("不豁免跨区限制" in finding.evidence
+               for finding in findings if finding.level == "error"), findings
 
 
 if __name__ == "__main__":

@@ -56,9 +56,9 @@ def _good_calls():
     ]
 
 
-def _run(blocks, cfg=None):
+def _run(blocks, cfg=None, project_info=None):
     return R16RobotCallPins().check(
-        RuleContext(standard=cfg or CFG, blocks=blocks))
+        RuleContext(standard=cfg or CFG, blocks=blocks, project_info=project_info))
 
 
 def _warns(f):
@@ -74,6 +74,13 @@ def test_good_robot():
     f = _run([_robot("50.+RF020_R01", _good_calls())])
     assert not _warns(f), _warns(f)
     assert any("1 台机器人" in x.message for x in f)
+
+
+def test_project_info_maps_block_with_vendor_suffix():
+    block_name = "50.+RF020_R01-YASKAWA"
+    info = {"devices": [{"id": "RF020_R01", "type": "robot", "block": block_name}]}
+    findings = _run([_robot(block_name, _good_calls())], project_info=info)
+    assert not _warns(findings), _warns(findings)
 
 
 def test_missing_control_warn():

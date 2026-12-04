@@ -92,6 +92,18 @@ def _catalog_entries(framework: str) -> list[dict]:
     return data.get("profiles") or []
 
 
+def list_profiles(framework: str = "sicar") -> list[dict[str, str]]:
+    return [
+        {
+            "id": entry["id"],
+            "label": entry.get("label") or entry["id"],
+            "status": entry.get("status", "validated"),
+        }
+        for entry in _catalog_entries(framework)
+        if entry.get("id")
+    ]
+
+
 def detect(blocks, root: str = "", framework: str = "sicar") -> str:
     """按工艺站标识 + 路径名识别 profile；无法唯一识别时返回空串。"""
     text = "\n".join(

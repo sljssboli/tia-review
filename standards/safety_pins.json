@@ -87,5 +87,15 @@
       "ACK_NEC",
       "OPEN_NEC"
     ]
+  },
+  "fdi_module_channels": {
+    "device": "SFDOOR",
+    "independent_pins": [
+      "IN1",
+      "IN2"
+    ],
+    "shared_channel_types": [
+      "ET200SP"
+    ]
   }
 }

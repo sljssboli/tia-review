@@ -160,7 +160,7 @@ def _load_standard(framework: str) -> dict:
             continue
         try:
             data = json.loads(name.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError(f"标准配置读取失败（{name}）：{exc}") from exc
         out[name.stem] = data
         if isinstance(data, dict):
@@ -173,22 +173,26 @@ def _load_standard(framework: str) -> dict:
     return out
 
 
-def _merge_zone_map(standard: dict, path: str) -> None:
-    """把工程师输入的项目预设（区—设备映射）并入 A14 的标准段。
-
-    文件格式：{"zone_devices": {"03": ["RF020_R01"]}, "allowed_cross_zone": []}
-    也接受 {"safety_zone_devices": {...}} 的包裹写法。
-    """
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError("zone-map 必须是 JSON 对象")
-    if isinstance(data.get("safety_zone_devices"), dict):
-        data = data["safety_zone_devices"]
-    section = standard.setdefault("safety_zone_devices", {})
-    if "zone_devices" in data:
-        section["zone_devices"] = {str(k): list(v) for k, v in (data["zone_devices"] or {}).items()}
-    if "allowed_cross_zone" in data:
-        section["allowed_cross_zone"] = list(data["allowed_cross_zone"] or [])
+def _write_project_info_report(out_dir: Path, info: dict, findings: list[dict]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "project-info-report.md"
+    lines = [
+        "# 项目信息与导出对账",
+        "",
+        f"- PLC：{info['plc']['name']}（PLC{info['plc']['number']}）",
+        f"- 信息版本：{info['revision']}",
+        f"- 确认人：{info['confirmed_by']}",
+        f"- 对账项：{len(findings)}",
+        "",
+        "| 级别 | 对象 | 结果 | 期望 | 导出实际 |",
+        "|---|---|---|---|---|",
+    ]
+    for item in findings:
+        lines.append(
+            f"| {item['level']} | {item['target']} | {item['message']} | "
+            f"{item['expected']} | {item['actual']} |")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -196,6 +200,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     from .parse import tags as tags_mod
     from . import profile as profile_mod
     from . import frameworks
+    from . import projectinfo
     from .rules import categories as cats
     from .rules import registry as rule_registry
     from .rules.base import RuleContext
@@ -203,9 +208,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     framework_id = args.standard
     framework_label = frameworks.get(framework_id)["label"]
     discovered = rule_registry.discover()
-    zone_map = getattr(args, "zone_map", None)
-    if zone_map and framework_id != "sicar":
-        return _fail("--zone-map 目前只适用于 SICAR 的 A14 规则", EXIT_ARGS)
+    project_info_path = getattr(args, "project_info", None)
+    if project_info_path and framework_id != "sicar":
+        return _fail("--project-info 当前 schema 只适用于 SICAR", EXIT_ARGS)
 
     if getattr(args, "list_categories", False):
         rules_all = [r for r in discovered if r.framework == framework_id]
@@ -242,6 +247,11 @@ def cmd_check(args: argparse.Namespace) -> int:
         return _fail(
             f"{framework_label}（{framework_id}）没有可运行的规则"
             "（可能尚未建设规则，或筛选条件无匹配）", EXIT_ARGS)
+    if framework_id == "sicar" and not project_info_path:
+        return _fail(
+            "SICAR 静态检查必须提供工程师确认的项目信息；"
+            "请先完成项目资料确认并传入 --project-info <json>",
+            EXIT_ARGS)
 
     if not args.inp or not args.out:
         return _fail("check 需要 --in 与 --out（只看分类请用 --list-categories）", EXIT_ARGS)
@@ -249,6 +259,17 @@ def cmd_check(args: argparse.Namespace) -> int:
     root = Path(args.inp)
     if not root.exists():
         return _fail(f"路径不存在: {root}", EXIT_FATAL)
+    project_info = None
+    if project_info_path:
+        try:
+            project_info = projectinfo.load(project_info_path)
+        except ValueError as exc:
+            return _fail(str(exc), EXIT_ARGS)
+    if project_info and project_info["profile"] != getattr(args, "profile", "auto"):
+        return _fail(
+            f"项目信息确认的 profile 为 {project_info['profile']}，"
+            f"本次指定为 {getattr(args, 'profile', 'auto')}；请重新确认并保存项目信息",
+            EXIT_ARGS)
 
     try:
         standard = _load_standard(framework_id)
@@ -267,6 +288,23 @@ def cmd_check(args: argparse.Namespace) -> int:
         if b is not None:
             blks.append(b)
 
+    project_info_findings: list[dict] = []
+    project_info_report = None
+    if project_info is not None:
+        project_info_findings = projectinfo.reconcile(project_info, blks, dbs, tags)
+        try:
+            manifest = projectinfo.load_export_manifest(root)
+            project_info_findings.extend(projectinfo.reconcile_manifest(project_info, manifest))
+        except ValueError as exc:
+            return _fail(str(exc), EXIT_ARGS)
+        project_info_report = _write_project_info_report(
+            Path(args.out), project_info, project_info_findings)
+        mismatches = [item for item in project_info_findings if item["level"] == "error"]
+        if mismatches:
+            return _fail(
+                f"项目信息与导出存在 {len(mismatches)} 项不一致；"
+                f"请先修订信息或工程，详见 {project_info_report}", EXIT_ARGS)
+
     try:
         standard, profile_name = profile_mod.apply(
             standard, getattr(args, "profile", "auto"), blks, str(root),
@@ -276,19 +314,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     profile_state = (
         profile_mod.status(profile_name, framework_id)
         if profile_name != "default" else "default")
-    if zone_map:
-        try:
-            _merge_zone_map(standard, zone_map)
-        except FileNotFoundError:
-            return _fail(f"zone-map 文件不存在: {zone_map}", EXIT_ARGS)
-        except (ValueError, TypeError, AttributeError) as exc:
-            return _fail(f"zone-map 格式错误（{zone_map}）：{exc}", EXIT_ARGS)
-        if not args.quiet:
-            print(f"区—设备映射 : {zone_map}")
     ctx = RuleContext(standard=standard, export_root=root, dbs=dbs, blocks=blks,
                       tags=tags, profile=profile_name,
                       capabilities={"db", "lad", "stl", "scl", "graph", "tags"},
-                      framework=framework_id)
+                      framework=framework_id, project_info=project_info)
 
     findings, skipped, failed = [], [], []
     for r in rules:
@@ -319,9 +348,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     by_level = {"error": 0, "warn": 0, "info": 0}
     for f in findings:
         by_level[f.level] = by_level.get(f.level, 0) + 1
-    zone_map_summary = (
-        f"`{zone_map}`" if zone_map else
-        "未提供（A14 只做通用检查）" if framework_id == "sicar" else "不适用")
+    zone_map_summary = f"项目信息版本 {project_info['revision']}" if project_info else "不适用"
     lines = [
         "# 静态检查结果",
         "",
@@ -330,6 +357,12 @@ def cmd_check(args: argparse.Namespace) -> int:
         f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",
         f"- 项目 profile：**{profile_name}**（{profile_state}）",
         f"- 区—设备映射：{zone_map_summary}",
+        *(
+            [f"- 项目信息：`{project_info_path}`（PLC {project_info['plc']['name']}，"
+             f"版本 {project_info['revision']}，确认人 {project_info['confirmed_by']}）",
+             f"- 项目信息对账：`{project_info_report}`"]
+            if project_info is not None else []
+        ),
         f"- 运行规则：{len(rules)} 条（跳过 {len(skipped)}，异常 {len(failed)}）",
         f"- 结论：错误 **{by_level['error']}** / 警告 **{by_level['warn']}** / 提示 **{by_level['info']}**",
         "",
@@ -519,8 +552,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="列出所选标准的规则分类及规则数（不跑检查）")
     p.add_argument("--profile", default="auto",
                    help="所选框架的项目 profile；auto 只尝试从该框架的 profile catalog 识别")
-    p.add_argument("--zone-map", dest="zone_map", default=None,
-                   help="仅 SICAR A14 使用：工程师输入的区—设备映射 JSON")
+    p.add_argument("--project-info", dest="project_info", default=None,
+                   help="经工程师确认的 SICAR 项目信息 JSON；检查前与导出内容对账")
     p.add_argument("--quiet", action="store_true")
     p.set_defaults(func=cmd_check)
 

@@ -18,8 +18,9 @@ def _blk(name, statements=(), group=GROUP):
         SimpleNamespace(index=1, statements=list(statements))])
 
 
-def _run(blocks):
-    return A13RobotSafetyOutputs().check(RuleContext(standard={}, blocks=blocks))
+def _run(blocks, project_info=None):
+    return A13RobotSafetyOutputs().check(
+        RuleContext(standard={}, blocks=blocks, project_info=project_info))
 
 
 def _msgs(f, level="error"):
@@ -53,6 +54,21 @@ def test_station_r1_normalized():
         ]),
     ]
     assert not _msgs(_run(blocks))
+
+
+def test_project_info_maps_block_with_vendor_suffix():
+    block_name = "50.+RF020_R01-YASKAWA"
+    blocks = [
+        _blk(block_name),
+        _blk("SafetyZone03_Out", [
+            '"RF020_R01_ESTOP_OutPut" := "X";',
+            '"RF020_R01_SafetyDoor_OutPut" := "Y";',
+        ]),
+    ]
+    info = {"devices": [{
+        "id": "RF020_R01", "type": "robot", "block": block_name,
+    }]}
+    assert not _msgs(_run(blocks, info))
 
 
 def test_missing_door_error():

@@ -50,6 +50,10 @@ class N01OpmodeConfig(Rule):
         alarm_base = int(cfg.get("alarm_base") or 100)
         warn_base = int(cfg.get("warn_base") or 150)
         expected_count = int(cfg.get("expected_mode_count") or 0)
+        expected_source = "standards/opmode_config.json 的 expected_mode_count"
+        if ctx.project_info:
+            expected_count = int(ctx.project_info["opmodes"]["count"])
+            expected_source = "工程师确认的 project-info.opmodes.count"
         check_structure = bool(cfg.get("check_mode_structure", False))
         check_alarm = bool(cfg.get("check_alarm_completeness", False))
         panel_diag_rx = cfg.get("panel_diag_regex") or r'InterfaceSafeToStnd\.SafetyZone(\d{2})Diag\.(.+)_Diag$'
@@ -84,7 +88,7 @@ class N01OpmodeConfig(Rule):
         if expected_count and len(modes) != expected_count:
             out.append(self.finding(
                 bname, f"模式数量 {len(modes)} 与确认标准 {expected_count} 不一致",
-                level="error", evidence="standards/opmode_config.json 的 expected_mode_count"))
+                level="error", evidence=expected_source))
         for m, info in sorted(modes.items()):
             raw = info["opmodeNo"]
             val = self._num(raw)

@@ -50,9 +50,10 @@ def _safety_block():
                                    "pins": {"Q": {"source": q}}}}}, calls=[])])
 
 
-def _run(standard=None, block=None, extra_blocks=(), **kw):
+def _run(standard=None, block=None, extra_blocks=(), project_info=None, **kw):
     blocks = [block or _opmode_block(**kw), _safety_block(), *extra_blocks]
-    return N01OpmodeConfig().check(RuleContext(standard=standard or {}, blocks=blocks))
+    return N01OpmodeConfig().check(
+        RuleContext(standard=standard or {}, blocks=blocks, project_info=project_info))
 
 
 def _up_blocks(mode=1):
@@ -100,6 +101,14 @@ def test_expected_mode_count_error():
     f = _run(standard={"opmode_config": {"expected_mode_count": 2}})
     assert any(x.level == "error" and "模式数量 1 与确认标准 2" in x.message for x in f), \
         [x.message for x in f]
+
+
+def test_project_info_expected_mode_count_overrides_standard():
+    findings = _run(
+        standard={"opmode_config": {"expected_mode_count": 1}},
+        project_info={"opmodes": {"count": 2}})
+    assert any(x.level == "error" and "模式数量 1 与确认标准 2" in x.message
+              for x in findings), [x.message for x in findings]
 
 
 def test_mode_structure_missing_group_error():

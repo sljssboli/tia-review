@@ -1,10 +1,8 @@
 # AGENTS.md — tia-review 开发规范（给 Agent 读的）
 
 > 本文件是**唯一权威开发契约**。任何人（人或 Agent）在这个目录里写代码前先读完它。
-> 当前状态：**阶段 A、B1–B20 已完成**，已落地 SICAR 规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），SICAR **16 类可开关**，**52 个测试文件**；多标准框架已注册 SICAR/EDDI，EDDI 规则和分类待标准梳理。A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）；B20 建立 SICAR/EDDI 独立规则、分类、标准参数与 profile 选择框架（EDDI 尚无正式规则）。
-> **实现规格**（具体怎么写、函数签名、告警码表、单测清单）见 [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md)。
-> 事实依据（已归档，见 `归档/`）：`验收报告-参考1-双工程双版本.md`、`方案-四类内容解析与工作量.md`、`评估-GitHub开源可复用性.md`、`实施计划-代码工作分解.md`。
-> **这些是立项期的评估文档，其估时已被实践修正**（A2→A2′、A7 取消、新增 R01–R03）；以 §10 为准。
+> 当前状态：**阶段 A、B1–B21 已完成**，已落地 SICAR 规则 **45 条**（`R01–R12`（R13 未使用）、`R14–R17`、`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`T01–T02`），SICAR **16 类可开关**，**56 个测试文件**；多标准框架已注册 SICAR/EDDI，EDDI 规则和分类待标准梳理。本地只读 Web 工作台已完成（不包含 TIA 导出）。工程师项目信息模型、对账门禁与首批规则接线已实现。A2 降级为 A2′，A7 取消。B4 新增 A09–A12/C01/D01/N01/R15；B5 新增 A13/C02/G01/N02（A 类前 6 项）；B6 新增 C03（P0-1）并修复 Graph 动作/监控条件解析；B7 新增 A14（P0-2 区域安全区分）；B8 扩展 N01（P0-4 模式数量/功能结构/报警完整性）；B9 扩展 A06（P0-3 安全门区维度）；B10 新增 R16（P0-5 机器人调用管脚）；B11 新增 R17（P0-6 程序号/应答/完成链路）；B12 新增 G02（P0-7 Graph 结构/步数）；B13 新增 C04（P0-8 驱动器调用）；B14 新增 C05（P0-9 输送 FB 邻站/编号）；B15 新增 T01（P1-1 变量分类/类型/地址）；B16 新增 T02（P1-2 车型/阀岛 IO）；B17 新增 D02（P1-3 ProDiag OPMODE/IDB/报警类别）；B18 新增工程 profile（按焊装工艺段组织：RF/UB/FE/MB/L3；调整线不接）；B19 新增 C06/C07（传感器 check 条件、气缸打开/夹紧互锁不得直连 TRUE）；B20 建立 SICAR/EDDI 独立规则、分类、标准参数与 profile 选择框架（EDDI 尚无正式规则）；B21 增加本机只读 Web 前端与标准确认流程。
+> 当前事实以本文 §10、源码、`standards/` 与 `rules.md` 为准；立项时期的估算与旧验收文档不再作为事实依据。
 
 ---
 
@@ -84,12 +82,14 @@ python -m tia_review report --model model --out rpt
 3. **选择 SICAR 时确认工程 profile 和检查范围**：
    - 确认工艺段/工程身份；RF、UB 可使用已验证 profile。
    - FE、MB、L3 目前只是模板。若用户选择这些工艺段，先告知模板未实测验证，并确认是按模板试运行、先补齐参数，还是暂不执行；不得把模板结果当作已验证合规结论。
-   - 确认是否全量运行或只检查指定规则/分类，以及是否有本项目的 `--zone-map` 等输入。明确标准后才运行规则。
+   - 确认是否全量运行或只检查指定规则/分类，以及项目信息 JSON 中是否登记本项目的区—设备映射。明确标准并完成项目资料对账后才运行规则。
 4. **选择其他标准时停止套用现有规则**：不要以 `--profile none`、默认 profile 或排除少数分类来伪装成新标准。EDDI 已有独立框架入口，但当前没有正式分类和规则；选 EDDI 时先停止检查，并用对话确认新规则建设的起点：提供标准/图纸/评审表等依据、提供代表性导出工程以提取现行约定、先梳理检查域与适用范围，或从用户指定检查项开始。随后只在 EDDI 独立目录建立标准参数、分类、profile、规则映射和测试；未经用户确认及正反例验证，不启用为正式规则。
 5. **标准不明确时不做合规判断**：可先整理已提供的标准资料和工程事实、列出待确认项，但不能运行 SICAR 规则并把结果称为目标标准检查结论。
 6. **记录确认结果**：在本轮对话中记录用户确认的标准、工程/工艺段、profile 状态、规则范围和未覆盖项；每个新工程/新标准都重新核对，不沿用其他工程的确认。
 
-用户直接运行 CLI 时，CLI 本身不会弹出上述对话确认；操作者必须先完成标准确认，再显式选择合适的 profile/范围。助手通过对话代为运行时，必须使用 `ask_user` 完成确认。
+用户直接运行 CLI 时，CLI 本身不会弹出上述对话确认；操作者必须先完成标准确认，再显式选择合适的 profile/范围。SICAR `check` 还必须提供经工程师确认的 `--project-info <json>`，CLI 会校验资料、与导出内容对账，并要求资料中的 profile 与本次 `--profile` 一致；缺少或不一致时停止。助手通过对话代为运行时，必须使用 `ask_user` 完成确认。
+
+本机 Web 前端也必须遵循同一标准边界：先选择框架并展示适用说明，再由使用者勾选确认后才能运行静态检查；切换框架或 profile 时清除确认。SICAR 静态检查还必须先登记 PLC、工位、安全区/相邻关系、设备层级与数量、OPMODE、PN/PN 配对及硬件信息；项目模型校验、导出对账与版本化保存全部通过后才启用检查。选择 FE/MB/L3 模板时须明确提示其未实测，并要求用户确认仅按模板试运行。EDDI 尚无可运行规则时禁用检查，不得回退至 SICAR。解析与覆盖率报告是标准无关的数据覆盖检查，不代表任何标准的合规结论。
 
 ---
 
@@ -165,8 +165,8 @@ python -m tia_review report --model model --out rpt
    └─ parse_baseline.json     # 解析基线（块数/语句数/警告集）
 ```
 
-> **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/aml.py`、`report/checklist.py`（`parse/tags.py` 已在 B15 创建）。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。
-> **standards/ 现状**：`frameworks.json` 注册检查框架；SICAR 沿用根目录 `categories.json`、`rule_ids.json` 与各规则标准 JSON；EDDI 独立配置目录为 `standards/eddi/`（目前仅有空的 `categories.json`，不含 EDDI 检查规则或标准参数）。B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 跨区口径；**区—设备映射不写死**，由工程师按项目用 `check --standard sicar --zone-map <json>` 输入，模板见 `zone_map.template.json`）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）；B19 新增 `valve_checks.json`（C06 传感器类型/必配字段、C07 阀岛互锁管脚）。
+> **现状校正（重要）**：上面是立项时的目标结构。实际**未创建**的模块：`parse/interface.py`、`parse/db.py`、`parse/udt.py`、`parse/aml.py`、`report/checklist.py`（`parse/tags.py` 已在 B15 创建）。DB 相关能力由 `parse/dbview.py` 承担（A2′ 定点读取）；`check` 的 MD/CSV 输出直接写在 `cli.py` 里；规则模板文案在 `scaffold.py`。C-1 新增 `xlsx.py`（标准库 xlsx 读写）、`projectinfo_tables.py`（JSON ↔ Excel 模板）、`projectinfo_derive.py`（从导出反向生成项目信息草稿）。
+> **standards/ 现状**：`frameworks.json` 注册检查框架；SICAR 沿用根目录 `categories.json`、`rule_ids.json` 与各规则标准 JSON；EDDI 独立配置目录为 `standards/eddi/`（目前仅有空的 `categories.json`，不含 EDDI 检查规则或标准参数）。B4 新增 `reserved_devices.json`、`safety_summary.json`、`safety_naming.json`、`safety_debug.json`、`opmode_config.json`、`user_program.json`、`pn_coupler.json`、`confirmed_ignore.json`；B5 新增 `robot_safety_outputs.json`、`user_program_naming.json`、`robot_service.json`、`graph_call.json`；B6 新增 `call_pins.json`（C03 必填脚白名单，现为 9 个站级核心脚）；B7 新增 `safety_zone_devices.json`（A14 跨区口径；区—设备映射由工程师在确认项目信息中登记）；B18 新增 `standards/profiles/`（RF/UB/FE/MB/L3 工艺 profile + catalog；调整线不接）；B19 新增 `valve_checks.json`（C06 传感器类型/必配字段、C07 阀岛互锁管脚）。
 
 **命名约定**：模块名全小写；公共函数小写+下划线；IR 类用大驼峰（与 `dataclass` 一致）；PS 脚本参数用 `-PascalCase`。
 
@@ -417,8 +417,9 @@ tia-review parse         --in <export_dir> --out <model_dir>
 tia-review report        --model <model_dir> --out <report_dir>
 tia-review verify        --model <model_dir> --golden <json>
 tia-review check         --standard <sicar|eddi> --in <export_dir> --out <report_dir>
+                                                               # SICAR 必须传 --project-info <confirmed.json>
                                                                # --only/--status/--author/--category/--exclude-category/--list-categories/--profile
-                                                               # --zone-map（当前仅 SICAR）
+                                                               # --project-info（SICAR 必填，含区—设备映射）
 ```
 
 | 退出码 | 含义 |
@@ -545,6 +546,8 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 
 ## 10. 任务清单（按顺序，每条带 DoD）
 
+> 表中每条记录的数字（规则数、测试文件数）均为**该任务完成时点**的快照，不代表当前总量；当前总量以文件头与 `rules.md` 为准。
+
 | # | 任务 | 文件 | DoD |
 |---|---|---|---|
 | A1 | 导出链路 + 版本自检 | `tools/export_all.ps1`、`probe_open.ps1`、`xmlio.py`、`cli.py version-check` | ✅ **完成**：无界面直开 + 导出 **753 成功 / 24 固有失败**；version-check 六命名空间全已知；`-Compile` 已实现但对含 F 的工程无效（坑 23），正确路径＝UI 编译并保存（坑 22） |
@@ -554,7 +557,7 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | A5 | SCL | `parse/scl.py`、`blocks.py` | ✅ **8/8 个 SCL 块全部出源码**（150 条语句）；✅ 无 `SOURCE_NOT_EXPORTED` —— 原先预期的 `PNDD_IL_Diag_V1_11` 属 24 个固有导出失败（ProDiag，**文件根本不存在**），不是解析缺陷 |
 | A6 | CLI + 报告 + 回归 | `cli.py`、`project.py`、`report/parsereport.py`、`verify.py`、`goldens/parse_baseline.json` | ✅ `parse/report/verify` 三命令打通；✅ 产物 `model/{project.json,blocks.jsonl,parse-report.json}` + `rpt/coverage.md`；✅ **两跑逐字节一致**（hash 相同）；✅ `verify` 基线一致 exit 0 |
 | A7 | ~~ProDiag 导出试验~~ **已取消** | — | 用户口径：ProDiag 的 FB/DB 内容**不检查**（按工位手工创建）。改为检查“绑定”：见 R03 |
-| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（现有 **43** 条 enabled） |
+| **B1** | **规则插件框架**（多人协同前置） | `rules/base.py`、`rules/registry.py`、`scaffold.py`、`standards/rule_ids.json`、`cli.py`(`newrule`/`rules`/`check`) | ✅ 零注册表自动发现：新增规则**只加文件**（实测生成→运行→删除，`registry.py`/`cli.py` 一行未改）；✅ `newrule` 生成 3 件套（规则/断言/样本）且断言骨架**可直接跑通**；✅ `check --only/--status/--author` 均可用；✅ `rules --md` 自动生成 `rules.md`（当时 **3** 条 enabled：R01–R03；现为 45 条） |
 | **B2** | **安全类静态规则**（A01–A08） | `rules/impl/A01…A08_*.py`、`rules/safety_util.py`、`parse/lad.py`(facts)、`standards/safety_{zones,numbers,framework,chain,pins,out}.json` | ✅ 8 条规则全部 enabled，新增 44 条断言；✅ 解析层把 ESTOP1/SFDOOR/MUT_P 引脚图落入 `Network.facts["part_pins"]`（规则不碰 XML）；✅ V17/V19/PLC13 三工程回归：RF 工程 0 违规，PLC13 发现 3 个 `MUT_P.QBAD_MUT` 未接线；✅ `verify` 基线更新并一致 |
 | **B3** | **规则分类开关**（16 类，降噪） | `rules/categories.py`、`standards/categories.json`、`rules/base.py`(`category`)、`rules/registry.py`、`cli.py`(`--category`/`--exclude-category`/`--list-categories`)、`scaffold.py` | ✅ 33 条规则全部归入 16 类之一；✅ 支持中文类名与英文 alias、逗号/重复传参；✅ include/exclude 组合生效；✅ 0 条规则的分类仍出现在列表中；✅ 36 个测试文件全绿 |
 | **B4** | **2026-11-28 扩展**（安全/模式/用户程序/PNPN/豁免） | `rules/impl/A09…A12_*.py`、`C01_*.py`、`D01_*.py`、`N01_*.py`、`R15_*.py`；`standards/{reserved_devices,safety_summary,safety_naming,safety_debug,opmode_config,user_program,pn_coupler,confirmed_ignore}.json`；`parse/lad.py` | ✅ 新增 8 条规则（A09–A12/C01/D01/N01/R15），总数 **29**；✅ 修复 LAD 星形连线 / Call 输出 / Rs 引脚 3 个解析缺陷；✅ 32 个测试文件全绿、`verify` exit 0；✅ D01 豁免清单可审计；✅ 真实工程 RF-PLC19 出报告 |
@@ -574,10 +577,11 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 | **B18** | **焊装工艺 profile**（真实案例优化） | `profile.py`、`standards/profiles/{catalog,plc19_rf,plc13_ub,fe,mb,l3_front_dash_water_tank,l3_front_floor}.json`、`rules/naming.py`、`tests/test_profile.py` | ✅ `check --profile auto` 按工艺站标识自动识别 RF/UB；✅ RF/UB 已验证；FE/MB/L3 为 template，参数待导出实测；调整线不接；✅ UB profile 覆盖 5 模式、`91.UserDefine`、UB 安全区映射、子工位别名、诊断命名、GlobalDB 保持范围；✅ PLC13 由 **74 error/105 warn** 降至 **22 error/46 warn**；✅ RF 保持 **9 error/19 warn**；✅ 49 个测试文件 / 305 个测试函数全绿 |
 | **B19** | **C06/C07 阀岛传感器与气缸互锁**（现场追加） | `rules/impl/C06_sensor_check_conditions.py`、`C07_valve_interlock_true.py`、`standards/valve_checks.json`、`tests/test_rule_C06.py`、`tests/test_rule_C07.py` | ✅ 新增 C06/C07，总数 **45**；✅ C06：传感器 `LSicar_PartPresent*` 必须在本块内配置 `interface.checkON/checkOFF`，RF-PLC19 发现 22 个传感器共 **44 条 error**（VU02/VU03 各 7 个、VU04/VU05 各 4 个）；✅ C07：79 个阀岛调用，`enableWork/enableHome` 直连 TRUE **0 处**；✅ 51 个测试文件 / 314 个测试函数全绿 |
 | **B20** | **SICAR/EDDI 多标准框架隔离** | `frameworks.py`、`rules/base.py`、`rules/registry.py`、`rules/categories.py`、`profile.py`、`cli.py`、`standards/frameworks.json`、`standards/eddi/categories.json`、`tests/test_frameworks.py` | ✅ `check` 必须显式选择 `--standard`；✅ 规则、分类、参数与 profile 按框架隔离；✅ 现有规则归属 SICAR，EDDI 无配置时明确不运行 SICAR 规则；✅ 脚手架可指定框架 |
-| **C-0** | **项目基础信息与因果链**（**规划中，不写代码**） | `开发清单-项目基础信息与因果链.md`、`需求池.md`（P-01/P-02/P-04/P-07） | 📋 规划完成：明确 PLC→安全区→工位→设备→信号 四层因果链、五类关系（数量/编号/命名映射/包含邻接/跨 PLC 配对）、S1–S5 开发清单（模型校验→CLI→规则接线→向导→对账报告）。**触发案例**：PLC20 的 A14 映射写死（已改 `--zone-map`）、N01 模式数 10 vs 16、C01 站基址、A13/C02/R16/R17 因 `-YASKAWA` 后缀空转。实施前不得把项目数据写回 `standards/*.json` |
+| **B21** | **本机只读 Web 工作台** | `web.py`、`web_ui/`、`profile.py`、`pyproject.toml`、`README.md`、`tests/test_web.py` | ✅ loopback 页面支持标准确认、解析/覆盖率报告、静态检查/报告与规则目录；✅ EDDI 无规则时禁用检查且不回退；✅ SICAR 与模板 profile 有适用边界确认；✅ 可选输入 SICAR 区—设备映射；✅ 同源/请求大小/内容类型门禁；✅ 不增加运行依赖，不含 TIA 导出操作 |
+| **C-0** | **项目基础信息与因果链** | `projectinfo.py`、`standards/project_info.schema.json`、`standards/project_info.example.json`、`web.py`、`web_ui/`、`cli.py`、`tests/test_projectinfo.py`、`tests/test_web.py` | ✅ 工程师向导采集 PLC/OPMODE/安全区及相邻/工位/设备层级/PN 对端/硬件；校验数量、父子、双向邻接及唯一性；确认后版本化保存并与已导出块、DB、变量表对账；SICAR CLI/Web 检查缺少或未对账资料时停止；A06/A13/A14/C01/C02/N01/R15/R16/R17 接入已确认字段。⚠️ 未登记设备的全量自动发现仍受工程命名/导出覆盖限制；对账报告必须展示缺口，不得宣称完整硬件盘点。A14 区—设备映射通过项目信息登记，不再使用旧 `--zone-map` 参数 |
+| **C-1** | **工程信息表格模板与反向生成** | `xlsx.py`、`projectinfo_tables.py`、`projectinfo_derive.py`、`web.py`、`web_ui/`、`standards/project_info.{schema,example}.json`、`tests/test_projectinfo_tables.py`、`tests/test_web_workbook.py` | ✅ 设备链路 `阀岛 → 阀片/传感器 → 气缸` 在页面预览且 Excel 设备表按链路排序（含只读层级/链路列）；✅ 8 个工作表模板可下载/导出/导入（纯标准库 xlsx，无第三方依赖）；✅ 新增 `hw_id`/`slot`/`channel`、`io_points`、`collision_zones`，校验引用、唯一性与跨表一致性，并以明细重算数量；✅ 从导出反向生成机器人/阀岛/传感器/阀片/干涉区/IO 草稿，无法推断项列为 gaps；⚠️ 草稿仍需工程师确认并对账，不得直接作为检查结论 |
 
 **每完成一条**：更新 `goldens/parse_baseline.json` → 跑 `verify` → 在本文件 §10 打勾。
-具体实现步骤、函数签名与单测清单见 `开发说明-模块实现规格.md` §5.x。
 
 ---
 
@@ -591,7 +595,7 @@ assert sha256(blocks_jsonl_run1) == sha256(blocks_jsonl_run2)
 6. 把 IR 换成 `dict`/裸 XML 传递
 7. 复刻参考1 的 105 条规则
 8. 提交 >50 MB 的导出物
-9. 用 GUI/MCP/Web 形态交付
+9. 用 GUI 自动化操作 TIA Portal/PLC；允许的例外是本地 loopback Web 工作台：仅处理用户指定的已导出文件、调用现有只读解析/检查 CLI，不执行 TIA 导出、导入、保存、下载、编译或 PLC 写入。服务必须只监听 `127.0.0.1`，不得开放到局域网或公网。
 
 ---
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 from ..base import Rule, RuleContext
+from ..projectinfo import declared_robot_blocks
 from ...ir import Finding
 
 
@@ -40,18 +41,23 @@ class A13RobotSafetyOutputs(Rule):
                                or r"(?i)^(.+?)(_ESTOP_OutPut|_SafetyDoor_OutPut)$")
 
         # 机器人块 → 规范化机器人名（RF030_R1_R01 -> RF030_R01）
+        declared = declared_robot_blocks(ctx)
         robots: dict[str, list] = {}
-        for b in ctx.blocks:
-            if not (getattr(b, "group_path", "") or "").startswith(root):
-                continue
-            m = robot_block_rx.match(getattr(b, "name", "") or "")
-            if not m:
-                continue
-            tm = robot_token_rx.match(m.group(1))
-            if not tm:
-                continue
-            canon = f"{tm.group(1)}_{tm.group(2)}".upper()
-            robots.setdefault(canon, []).append(b)
+        if declared is None:
+            for b in ctx.blocks:
+                if not (getattr(b, "group_path", "") or "").startswith(root):
+                    continue
+                m = robot_block_rx.match(getattr(b, "name", "") or "")
+                if not m:
+                    continue
+                tm = robot_token_rx.match(m.group(1))
+                if not tm:
+                    continue
+                canon = f"{tm.group(1)}_{tm.group(2)}".upper()
+                robots.setdefault(canon, []).append(b)
+        else:
+            robots = {identifier: [block] if block is not None else []
+                      for identifier, block in declared}
 
         # 输出目标 → 是否赋值
         outputs: dict[str, dict[str, bool]] = {}
@@ -73,6 +79,10 @@ class A13RobotSafetyOutputs(Rule):
                         outputs.get(canon, {}).get(suffix, False) or assigned)
 
         if not robots:
+            if declared is not None:
+                return [self.finding(
+                    "全工程", "项目信息未登记机器人，A13 无适用对象",
+                    level="info", evidence="project-info.devices")]
             return [self.finding(
                 "全工程", f"未识别到 {root} 下的机器人块（50–52），无法判定",
                 level="warn", evidence=f"机器人块正则 {robot_block_rx.pattern}")]
@@ -80,6 +90,11 @@ class A13RobotSafetyOutputs(Rule):
         out: list[Finding] = []
         for canon in sorted(robots):
             bs = robots[canon]
+            if not bs:
+                out.append(self.finding(
+                    canon, f"项目信息登记的机器人 {canon} 对应块未在导出中找到",
+                    level="error", evidence="project-info.devices[].block"))
+                continue
             got = outputs.get(canon, {})
             missing = [s for s in (estop_suffix, door_suffix) if s not in got]
             where = "、".join(getattr(b, "name", "?") for b in bs)

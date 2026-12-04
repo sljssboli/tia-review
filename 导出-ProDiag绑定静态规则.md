@@ -3,6 +3,8 @@
 > 适用范围：客户焊装 S7-1500（SICAR 标准）工位程序下的**阀岛**与**机器人**实例
 > 规则来源：[R03 规则实现](../src/tia_review/rules/impl/R03_prodiag_binding.py) + [standards/prodiag.json](../standards/prodiag.json)
 > 判定依据数据：TIA Openness 全量导出 XML 中的 `InstanceDB/AttributeList/AssignedProDiagFB`
+>
+> **范围声明（2026-12-04）**：本文只覆盖 R03 的阀岛/机器人实例绑定口径；ProDiag OPMODE 与报警分类见 D02，完整清单以 [`rules.md`](rules.md) 为准。
 
 ---
 

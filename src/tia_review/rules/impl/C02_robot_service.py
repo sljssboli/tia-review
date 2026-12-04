@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from ..base import Rule, RuleContext
+from ..projectinfo import declared_robot_blocks
 from ...ir import Finding
 
 
@@ -34,27 +35,39 @@ class C02RobotServiceCall(Rule):
         robot_token_rx = re.compile(cfg.get("robot_token_regex") or r"^(RF\d+)(?:_R\d+)?_(R\d+)$", re.I)
         service_rx = re.compile(cfg.get("service_callee_regex") or r"(?i)robotserve")
 
-        robots: dict[str, list] = {}
-        for b in ctx.blocks:
-            if not (getattr(b, "group_path", "") or "").startswith(root):
-                continue
-            m = robot_block_rx.match(getattr(b, "name", "") or "")
-            if not m:
-                continue
-            tm = robot_token_rx.match(m.group(1))
-            if not tm:
-                continue
-            canon = f"{tm.group(1)}_{tm.group(2)}".upper()
-            robots.setdefault(canon, []).append(b)
+        declared = declared_robot_blocks(ctx)
+        if declared is None:
+            robots: dict[str, list] = {}
+            for block in ctx.blocks:
+                if not (getattr(block, "group_path", "") or "").startswith(root):
+                    continue
+                match = robot_block_rx.match(getattr(block, "name", "") or "")
+                token = robot_token_rx.match(match.group(1)) if match else None
+                if token:
+                    canon = f"{token.group(1)}_{token.group(2)}".upper()
+                    robots.setdefault(canon, []).append(block)
+        else:
+            robots = {identifier: [block] if block is not None else []
+                      for identifier, block in declared}
 
         if not robots:
+            if declared is not None:
+                return [self.finding(
+                    "全工程", "项目信息未登记机器人，C02 无适用对象",
+                    level="info", evidence="project-info.devices")]
             return [self.finding(
                 "全工程", f"未识别到 {root} 下的机器人块（50–52），无法判定",
                 level="warn", evidence=f"机器人块正则 {robot_block_rx.pattern}")]
 
         out: list[Finding] = []
         for canon in sorted(robots):
-            for b in robots[canon]:
+            blocks = robots[canon]
+            if not blocks:
+                out.append(self.finding(
+                    canon, f"项目信息登记的机器人 {canon} 对应块未在导出中找到",
+                    level="error", evidence="project-info.devices[].block"))
+                continue
+            for b in blocks:
                 callees = []
                 for net in getattr(b, "networks", []) or []:
                     for c in getattr(net, "calls", []) or []:

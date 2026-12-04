@@ -18,8 +18,9 @@ def _blk(name, callees=(), group=GROUP):
         SimpleNamespace(index=1, calls=[{"callee": c} for c in callees])])
 
 
-def _run(blocks):
-    return C02RobotServiceCall().check(RuleContext(standard={}, blocks=blocks))
+def _run(blocks, project_info=None):
+    return C02RobotServiceCall().check(
+        RuleContext(standard={}, blocks=blocks, project_info=project_info))
 
 
 def _err(f):
@@ -46,6 +47,13 @@ def test_missing_service_error():
 def test_station_r1_ok():
     blocks = [_blk("50.+RF030_R1_R01", ["LQrcar_RobotServe_YASKAWA"])]
     assert not _err(_run(blocks))
+
+
+def test_project_info_maps_block_with_vendor_suffix():
+    block_name = "50.+RF020_R01-YASKAWA"
+    info = {"devices": [{"id": "RF020_R01", "type": "robot", "block": block_name}]}
+    findings = _run([_blk(block_name, ["LQrcar_RobotServe_YASKAWA"])], info)
+    assert not _err(findings), _err(findings)
 
 
 def test_no_robot_warn():

@@ -26,6 +26,7 @@ class RuleContext:
     profile: str = "default"  # 项目 profile 名（plc19_rf / plc13_ub / default）
     capabilities: set[str] = field(default_factory=set)
     framework: str = "sicar"
+    project_info: dict[str, Any] | None = None
 
     def retention(self, key: str) -> dict:
         return self.standard.get(key, {})

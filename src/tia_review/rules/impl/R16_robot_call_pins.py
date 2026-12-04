@@ -18,6 +18,7 @@ from __future__ import annotations
 import re
 
 from ..base import Rule, RuleContext
+from ..projectinfo import declared_robot_blocks
 from ...ir import Finding
 
 
@@ -43,18 +44,23 @@ class R16RobotCallPins(Rule):
         fault_calls = cfg.get("fault_calls") or {}
         message_fbs = set(cfg.get("message_fbs") or [])
 
-        robots: list[tuple[object, str]] = []
-        for blk in getattr(ctx, "blocks", []) or []:
-            if not (getattr(blk, "group_path", "") or "").startswith(root):
-                continue
-            m = block_rx.match(getattr(blk, "name", "") or "")
-            if not m:
-                continue
-            tm = token_rx.match(m.group(1))
-            if not tm:
-                continue
-            robots.append((blk, f"{tm.group(1)}_{tm.group(2)}".upper()))
+        declared = declared_robot_blocks(ctx)
+        if declared is None:
+            robots: list[tuple[object | None, str]] = []
+            for blk in getattr(ctx, "blocks", []) or []:
+                if not (getattr(blk, "group_path", "") or "").startswith(root):
+                    continue
+                m = block_rx.match(getattr(blk, "name", "") or "")
+                tm = token_rx.match(m.group(1)) if m else None
+                if tm:
+                    robots.append((blk, f"{tm.group(1)}_{tm.group(2)}".upper()))
+        else:
+            robots = [(block, identifier) for identifier, block in declared]
         if not robots:
+            if declared is not None:
+                return [self.finding(
+                    "全工程", "项目信息未登记机器人，R16 无适用对象",
+                    level="info", evidence="project-info.devices")]
             return [self.finding(
                 "全工程", f"未识别到 {root} 下的 50–52 机器人块，R16 无法判定",
                 level="warn", evidence=f"块名正则 {block_rx.pattern}")]
@@ -62,6 +68,11 @@ class R16RobotCallPins(Rule):
         out: list[Finding] = []
         total_ctl = total_fault = total_msg = 0
         for blk, canon in robots:
+            if blk is None:
+                out.append(self.finding(
+                    canon, f"项目信息登记的机器人 {canon} 对应块未在导出中找到",
+                    level="error", evidence="project-info.devices[].block"))
+                continue
             calls = self._calls(blk)
             ctl = [c for c in calls if self._callee(c) == control_fb]
             total_ctl += len(ctl)

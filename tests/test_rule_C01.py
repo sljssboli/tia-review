@@ -34,8 +34,9 @@ def _blocks(missing=None, orphan=False, bad_number=False):
     return bs
 
 
-def _run(blocks):
-    return C01UserProgramStructure().check(RuleContext(standard={}, blocks=blocks))
+def _run(blocks, project_info=None):
+    return C01UserProgramStructure().check(
+        RuleContext(standard={}, blocks=blocks, project_info=project_info))
 
 
 def test_metadata():
@@ -62,6 +63,13 @@ def test_orphan_error():
 def test_number_mismatch_warn():
     msgs = [x.message for x in _run(_blocks(bad_number=True)) if x.level == "warn"]
     assert any("块号与名称前缀不对应" in m for m in msgs), msgs
+
+
+def test_project_info_block_base_overrides_group_guess():
+    project_info = {"stations": [{"code": "TEST", "aliases": [], "block_base": 1200}]}
+    findings = _run(_blocks(), project_info)
+    msgs = [x.message for x in findings if "块号与名称前缀不对应" in x.message]
+    assert msgs and all("基号 1200" in message for message in msgs), msgs
 
 
 if __name__ == "__main__":

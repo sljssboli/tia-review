@@ -25,9 +25,10 @@ def _net(index, name=None, dp=None, laddr=None):
     return SimpleNamespace(index=index, facts=facts, statements=[], calls=[])
 
 
-def _run(nets):
+def _run(nets, project_info=None):
     blk = SimpleNamespace(name="SafetyMain_Rtg1", group_path="02.SafeOB", networks=nets)
-    return R15PnCoupler().check(RuleContext(standard={}, blocks=[blk]))
+    return R15PnCoupler().check(
+        RuleContext(standard={}, blocks=[blk], project_info=project_info))
 
 
 RCV = ("RCVDP", 2019, "PLC20~PROFIsafe_IN_OUT_12_Byte___6_Byte_1")
@@ -73,6 +74,31 @@ def test_no_part_is_info():
     f = _run([_net(1), _net(2)])
     assert not [x for x in f if x.level == "error"]
     assert any("未发现 RCVDP/SENDDP" in x.message for x in f)
+
+
+def test_project_info_checks_peer_ids_and_byte_counts():
+    info = {"pn_pairs": [{
+        "peer_plc": 20,
+        "dp_id": {"recv": 2019, "send": 1920},
+        "recv_bytes": [12, 6],
+        "send_bytes": [6, 12],
+    }]}
+    f = _run([_net(1, *RCV), _net(2, *SEND)], info)
+    assert not [x for x in f if x.level == "error"], [x.message for x in f]
+    bad = dict(info)
+    bad["pn_pairs"] = [{**info["pn_pairs"][0], "recv_bytes": [10, 6]}]
+    findings = _run([_net(1, *RCV), _net(2, *SEND)], bad)
+    assert any("收发字节数与项目信息不一致" in x.message for x in findings), \
+        [x.message for x in findings]
+
+
+def test_project_info_missing_peer_is_error():
+    findings = _run([_net(1), _net(2)], {"pn_pairs": [{
+        "peer_plc": 20, "dp_id": {"recv": 2019, "send": 1920},
+        "recv_bytes": [12, 6], "send_bytes": [6, 12],
+    }]})
+    assert any(x.level == "error" and "未找到收发调用" in x.message for x in findings), \
+        [x.message for x in findings]
 
 
 if __name__ == "__main__":

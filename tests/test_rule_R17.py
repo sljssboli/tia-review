@@ -55,8 +55,9 @@ def _robot(name="50.+RF020_R01", calls=None, stmts=None):
                                   statements=list(stmts if stmts is not None else _sts()))])
 
 
-def _run(blocks):
-    return R17RobotProgramChain().check(RuleContext(standard=CFG, blocks=blocks))
+def _run(blocks, project_info=None):
+    return R17RobotProgramChain().check(
+        RuleContext(standard=CFG, blocks=blocks, project_info=project_info))
 
 
 def _warns(f):
@@ -72,6 +73,13 @@ def test_good_chain():
     f = _run([_robot()])
     assert not _warns(f), _warns(f)
     assert any("1 台机器人" in x.message for x in f)
+
+
+def test_project_info_maps_block_with_vendor_suffix():
+    block_name = "50.+RF020_R01-YASKAWA"
+    info = {"devices": [{"id": "RF020_R01", "type": "robot", "block": block_name}]}
+    findings = _run([_robot(name=block_name)], project_info=info)
+    assert not _warns(findings), _warns(findings)
 
 
 def test_missing_start_write_warn():

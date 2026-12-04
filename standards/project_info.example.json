@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "revision": 1,
+  "draft": false,
+  "confirmed_by": "工程师姓名",
+  "confirmed_at": "2026-12-04T00:00:00+08:00",
+  "profile": "auto",
+  "plc": {
+    "name": "QrSicar_RF010-070-PLC19-CN",
+    "number": 19,
+    "tia_version": "V19"
+  },
+  "counts": {
+    "zones": 1,
+    "stations": 1,
+    "robots": 1,
+    "drivers": 0,
+    "valve_islands": 1,
+    "sensors": 1,
+    "valve_pieces": 1,
+    "cylinders": 1
+  },
+  "opmodes": {"count": 10, "panels": {"01": [1]}},
+  "zones": [
+    {
+      "id": "01",
+      "name": "示例安全区",
+      "adjacent": [],
+      "expected_device_count": 5,
+      "devices": ["RF010_R01", "VU01", "LS01", "VP01", "CY01"]
+    }
+  ],
+  "stations": [
+    {
+      "code": "RF010",
+      "zone": "01",
+      "opmode": "01",
+      "block_base": 1100,
+      "aliases": [],
+      "kind": "robot",
+      "expected_counts": {
+        "robots": 1,
+        "drivers": 0,
+        "valve_islands": 1,
+        "sensors": 1,
+        "valve_pieces": 1,
+        "cylinders": 1
+      }
+    }
+  ],
+  "devices": [
+    {
+      "id": "RF010_R01",
+      "type": "robot",
+      "station": "RF010",
+      "zone": "01",
+      "parent": "",
+      "block": "50.+RF010_R01",
+      "prodiag": "",
+      "hw_id": "PLC19-RF010_R01",
+      "slot": 1,
+      "channel": "",
+      "safety_outputs": ["ESTOP_OutPut", "SafetyDoor_OutPut"],
+      "expected_children": {}
+    },
+    {
+      "id": "VU01",
+      "type": "valve_island",
+      "station": "RF010",
+      "zone": "01",
+      "parent": "",
+      "block": "",
+      "prodiag": "Opmode01_RF010_FLPD1",
+      "hw_id": "PLC19-VU01",
+      "slot": null,
+      "channel": "",
+      "safety_outputs": [],
+      "expected_children": {"sensors": 1, "valve_pieces": 1}
+    },
+    {
+      "id": "LS01",
+      "type": "sensor",
+      "station": "RF010",
+      "zone": "01",
+      "parent": "VU01",
+      "block": "",
+      "prodiag": "",
+      "hw_id": "",
+      "slot": 3,
+      "channel": "CH3",
+      "safety_outputs": [],
+      "expected_children": {}
+    },
+    {
+      "id": "VP01",
+      "type": "valve_piece",
+      "station": "RF010",
+      "zone": "01",
+      "parent": "VU01",
+      "block": "",
+      "prodiag": "",
+      "hw_id": "",
+      "slot": 4,
+      "channel": "",
+      "safety_outputs": [],
+      "expected_children": {"cylinders": 1}
+    },
+    {
+      "id": "CY01",
+      "type": "cylinder",
+      "station": "RF010",
+      "zone": "01",
+      "parent": "VP01",
+      "block": "",
+      "prodiag": "",
+      "hw_id": "",
+      "slot": null,
+      "channel": "",
+      "safety_outputs": [],
+      "expected_children": {}
+    }
+  ],
+  "io_points": [
+    {
+      "device": "RF010_R01",
+      "direction": "DO",
+      "address": "%Q0.0",
+      "signal": "RF010_R01_Ready",
+      "description": "机器人就绪"
+    },
+    {
+      "device": "VU01",
+      "direction": "DI",
+      "address": "%I2.0",
+      "signal": "VU01_LS01_PartPresent",
+      "description": "VU01 工件到位"
+    }
+  ],
+  "collision_zones": [
+    {
+      "robot": "RF010_R01",
+      "zone": 1,
+      "peer_robot": "",
+      "note": "示例：单机器人工程暂无对手机器人"
+    }
+  ],
+  "pn_pairs": [],
+  "reserved": {"allSlideDoorOk": false, "robotSafetyOutputs": true},
+  "fdi_module": {"type": "ET200SP", "channels_per_module": 8}
+}

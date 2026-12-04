@@ -38,6 +38,10 @@ class R15PnCoupler(Rule):
         laddr_rx = re.compile(cfg.get("laddr_regex")
                               or r"^PLC(\d+)~PROFIsafe_IN_OUT_(\d+)_Byte_+(\d+)_Byte_+\d+$")
         digits = int(cfg.get("dp_id_digits") or 4)
+        expected_pairs = {
+            pair["peer_plc"]: pair for pair in ctx.project_info["pn_pairs"]
+        } if ctx.project_info else {}
+        observed_peers: set[int] = set()
 
         out: list[Finding] = []
         found = 0
@@ -109,6 +113,8 @@ class R15PnCoupler(Rule):
                 p_s, in_s, out_s = int(m_s.group(1)), int(m_s.group(2)), int(m_s.group(3))
                 own_r, partner_r = dp_r % 100, dp_r // 100
                 own_s, partner_s = dp_s // 100, dp_s % 100
+                expected = expected_pairs.get(partner_r)
+                observed_peers.add(partner_r)
 
                 if not (own_r == own_s and partner_r == partner_s and partner_r != own_r):
                     out.append(self.finding(
@@ -129,6 +135,30 @@ class R15PnCoupler(Rule):
                         f"收发字节数不互补：收 {in_r}/{out_r}，发 {in_s}/{out_s}",
                         level="error", network=nr,
                         evidence="接收的输入字节数应等于发送的输出字节数，反之亦然"))
+                if ctx.project_info and expected is None:
+                    out.append(self.finding(
+                        bname, f"发现未登记的 PN/PN 对端 PLC{partner_r}",
+                        level="error", network=nr, evidence="project-info.pn_pairs"))
+                if expected:
+                    if (dp_r, dp_s) != (
+                        expected["dp_id"]["recv"], expected["dp_id"]["send"]
+                    ):
+                        out.append(self.finding(
+                            bname,
+                            f"PN/PN 对端 PLC{partner_r} 的 DP_DP_ID 与项目信息不一致",
+                            level="error", network=nr,
+                            evidence=f"实际 {dp_r}/{dp_s}；确认 {expected['dp_id']['recv']}/"
+                                     f"{expected['dp_id']['send']}"))
+                    recv_bytes = [in_r, out_r]
+                    send_bytes = [in_s, out_s]
+                    if recv_bytes != expected["recv_bytes"] \
+                            or send_bytes != expected["send_bytes"]:
+                        out.append(self.finding(
+                            bname,
+                            f"PN/PN 对端 PLC{partner_r} 的收发字节数与项目信息不一致",
+                            level="error", network=nr,
+                            evidence=f"实际收/发 {recv_bytes}/{send_bytes}；确认收/发 "
+                                     f"{expected['recv_bytes']}/{expected['send_bytes']}"))
                 if not any(x.level == "error" for x in out[err_before:]):
                     out.append(self.finding(
                         bname,
@@ -137,6 +167,10 @@ class R15PnCoupler(Rule):
                         level="info", network=nr,
                         evidence=f"DP_DP_ID {dp_r}/{dp_s}；LADDR {laddr_r} / {laddr_s}"))
 
+        for peer in sorted(set(expected_pairs) - observed_peers):
+            out.append(self.finding(
+                "全工程", f"项目信息登记了 PN/PN 对端 PLC{peer}，但导出中未找到收发调用",
+                level="error", evidence="project-info.pn_pairs"))
         if found == 0:
             out.append(self.finding(
                 "全工程",

@@ -2,8 +2,8 @@
 
 评审项 28。口径（2026-11-28 用户确认，见口径确认单 P0-2）：
 
-  * 区—设备映射由**工程师按项目输入**（`check --zone-map <json>`），
-    规则与标准文件都不写死任何项目的数据；未提供时只做通用检查；
+  * 区—设备映射由**工程师按项目确认资料输入**，
+    规则与标准文件都不写死任何项目的数据；SICAR 全量检查缺少项目信息时由 CLI 拦截；
   * 每个 `SafetyZoneNN_Out` 的 `*_ESTOP_OutPut` 必须使用本区 `allEStopsOk`，
     `*_SafetyDoor_OutPut` 必须使用本区 `allPermOk`；
   * 条件里出现其他 `SafetyZoneXX` 即 **跨区**，按用户口径判 error，不设例外；
@@ -43,7 +43,23 @@ class A14SafetyZoneDevices(Rule):
             "ESTOP_OutPut": "allEStopsOk",
             "SafetyDoor_OutPut": "allPermOk"}
         allowed = {tuple(x) for x in (cfg.get("allowed_cross_zone") or [])}
+        zone_neighbors = None
+        expected_outputs = None
         zone_devices = cfg.get("zone_devices") or {}
+        if ctx.project_info:
+            zone_neighbors = {
+                zone["id"]: set(zone["adjacent"])
+                for zone in ctx.project_info["zones"]
+            }
+            expected_outputs = {}
+            zone_devices = {}
+            for device in ctx.project_info["devices"]:
+                if not device["safety_outputs"]:
+                    continue
+                zone = device["zone"]
+                zone_devices.setdefault(zone, []).append(device["id"])
+                expected_outputs.setdefault(zone, {})[device["id"].upper()] = set(
+                    device["safety_outputs"])
         robot_rx = re.compile(cfg.get("robot_device_regex") or r"^RF\d+_R\d+$")
 
         rows, zones = self._collect(ctx, zone_rx, out_rx)
@@ -56,13 +72,18 @@ class A14SafetyZoneDevices(Rule):
         if not zone_devices:
             out.append(self.finding(
                 "全工程",
-                "未提供区—设备映射（工程师输入预设），跳过映射校验；"
+                "项目信息未登记安全输出设备，跳过映射校验；"
+                "本区字段/跨区引用/重复赋值仍照常检查"
+                if ctx.project_info else
+                "未提供区—设备映射（项目信息登记），跳过映射校验；"
                 "本区字段/跨区引用/重复赋值仍照常检查",
                 level="info",
-                evidence="用 check --zone-map <json> 传入；模板见 standards/zone_map.template.json"))
-        out.extend(self._cross_zone(rows, fields, allowed))
+                evidence="由 project-info.devices.safety_outputs 确认"
+                if ctx.project_info else
+                "SICAR 检查需通过已确认的 project-info 提供映射"))
+        out.extend(self._cross_zone(rows, fields, allowed, zone_neighbors))
         out.extend(self._duplicates(rows))
-        out.extend(self._expected(rows, zone_devices, fields))
+        out.extend(self._expected(rows, zone_devices, fields, expected_outputs))
         out.extend(self._unregistered(rows, zone_devices))
         out.append(self._coverage(rows, zones, robot_rx, cfg))
         return out
@@ -102,7 +123,7 @@ class A14SafetyZoneDevices(Rule):
                     })
         return rows, zones
 
-    def _cross_zone(self, rows, fields, allowed) -> list[Finding]:
+    def _cross_zone(self, rows, fields, allowed, zone_neighbors=None) -> list[Finding]:
         out: list[Finding] = []
         for r in rows:
             cond = r["cond"]
@@ -113,13 +134,22 @@ class A14SafetyZoneDevices(Rule):
                 continue
             refs = set(re.findall(r"SafetyZone(\d{2})\.", cond))
             others = sorted(refs - {r["zone"]})
-            if others and (r["zone"], r["device"], r["suffix"]) not in allowed:
+            unauthorized = (
+                bool(others) if zone_neighbors is not None
+                else bool(others and (r["zone"], r["device"], r["suffix"]) not in allowed)
+            )
+            if unauthorized:
+                adjacency = sorted(zone_neighbors.get(r["zone"], set())) \
+                    if zone_neighbors is not None else []
                 out.append(self.finding(
                     r["block"],
                     f"安全输出 `{r['device']}_{r['suffix']}` 跨区引用 SafetyZone"
                     + "、SafetyZone".join(others),
                     level="error", network=r["network"],
-                    evidence=f"本区 Zone{r['zone']}；当前条件：{cond}"))
+                    evidence=(
+                        f"本区 Zone{r['zone']}；已登记相邻区 {adjacency}（不豁免跨区限制）；"
+                        f"当前条件：{cond}"
+                        if zone_neighbors is not None else f"当前条件：{cond}")))
             need = fields.get(r["suffix"])
             if need and f"SafetyZone{r['zone']}.generalSafety.{need}" not in cond:
                 out.append(self.finding(
@@ -150,7 +180,7 @@ class A14SafetyZoneDevices(Rule):
                     level="warn", evidence="检查是否有意覆盖"))
         return out
 
-    def _expected(self, rows, zone_devices, fields) -> list[Finding]:
+    def _expected(self, rows, zone_devices, fields, expected_outputs=None) -> list[Finding]:
         if not zone_devices:
             return []
         actual = {(r["zone"], r["device"], r["suffix"]) for r in rows}
@@ -158,7 +188,8 @@ class A14SafetyZoneDevices(Rule):
         for zone in sorted(zone_devices):
             for device in zone_devices.get(zone) or []:
                 dev = device.upper()
-                for suffix in sorted(fields):
+                required = (expected_outputs or {}).get(zone, {}).get(dev, set(fields))
+                for suffix in sorted(required):
                     if (zone, dev, suffix) not in actual:
                         out.append(self.finding(
                             f"SafetyZone{zone}_Out",

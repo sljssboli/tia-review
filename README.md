@@ -13,7 +13,7 @@
 | 标准框架 | `sicar`（45 条 SICAR 规则）与 `eddi`（框架入口已建，规则/分类待梳理） |
 | SICAR 规则 | **45 条**（`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
 | SICAR 规则分类 | **16 类**，支持 include / exclude 开关 |
-| 测试 | **52 个测试文件**，全部通过 |
+| 测试 | **54 个测试文件** |
 | 依赖 | **零第三方依赖**（仅 Python 标准库） |
 | 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
 | 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
@@ -96,13 +96,31 @@ python -m tia_review report --model model  --out rpt
 > **标准适用性确认**：当前 45 条静态规则均按 T1TP 现场 SICAR 标准建立，适用于 SICAR 类焊装工程，不是通用 PLC 标准。运行前先确认目标工程确实采用这套标准，并选择对应工艺 profile；RF/UB profile 已验证，FE/MB/L3 仍是待实测模板。`--profile auto` 只选择 profile，不会确认项目标准。对话使用流程见 [AGENTS.md](AGENTS.md) §0.2。
 
 ```powershell
-python -m tia_review check --standard sicar --in C:\tx\run1 --out 检查结果-全规则
+python -m tia_review check --standard sicar --in C:\tx\run1 `
+  --project-info C:\tx\project-info.json --out 检查结果-全规则
 ```
 
 产物：
 
 - `检查结果-全规则\check-report.md`（人看）
 - `检查结果-全规则\findings.csv`（机读，Excel 可开）
+
+### 本机 Web 前端
+
+可在浏览器中使用项目检查工作台；它只处理已经导出的 SimaticML 文件，不负责连接或导出 TIA 工程。
+
+```powershell
+$env:PYTHONPATH = "$PWD\src"
+python -m tia_review.web
+```
+
+打开终端显示的 `http://127.0.0.1:8765`。服务仅监听本机地址；使用完成后回到终端按 `Ctrl+C` 停止。
+
+前端包含标准确认、解析/覆盖率报告、静态检查与规则目录。SICAR 检查前必须登记 PLC、工位、安全区与相邻关系、机器人、阀岛、传感器、阀片、气缸、OPMODE、PN/PN 对端和硬件信息；系统校验数量及父子关系，与导出内容对账后才允许保存并运行检查。项目信息以版本化 JSON 保存在导出目录之外，默认保存到已加入 `.gitignore` 的 `projects\`，并由 A06、A13、A14、C01、C02、N01、R15、R16、R17 等规则读取适用字段。
+
+**设备链路与表格模板**：设备按 `阀岛 → 阀片 / 传感器 → 气缸` 通过 `parent` 形成链路，页面提供链路预览；表格模板包含“工程信息 / 安全区 / 工位 / 设备 / IO点位 / 干涉区 / PN对端 / 说明”工作表，可下载空白模板、导出当前表单、用 Excel/WPS 编辑后导入。新增字段包括设备 `hw_id`（硬件标识符/PN 设备名）、`slot`（槽位）、`channel`（通道），以及 `io_points`（机器人/阀岛/变频器 IO）与 `collision_zones`（机器人干涉区一对一登记）。**从工程反向生成表单**只做预填：机械手、阀岛、传感器、阀片、干涉区和阀岛/机器人 IO 可自动推导；安全区、气缸归属、硬件标识符、PN 字节区间和 F-DI 型号等无法可靠推断的项会列为“待补齐”，必须由工程师按图纸确认，不能直接当作检查结论。
+
+字段定义见 [`project_info.schema.json`](standards/project_info.schema.json)，示例 [`project_info.example.json`](standards/project_info.example.json) 仅用于参考，不能作为实际确认资料。切换标准或 profile 会重置确认状态。RF/UB profile 已验证；FE/MB/L3 模板需要明确确认仅用于试运行，结果不能视为已验证合规结论。EDDI 当前没有正式规则，前端不会回退运行 SICAR 规则。
 
 ---
 
@@ -114,12 +132,13 @@ python -m tia_review check --standard sicar --in C:\tx\run1 --out 检查结果-�
 | `tia-review parse --in <导出目录> --out <model>` | 解析成 IR（`blocks.jsonl` / `parse-report.json`） |
 | `tia-review report --model <model> --out <rpt>` | 生成覆盖率与缺口报告 |
 | `tia-review verify --model <model> --golden <json>` | 与解析基线逐项断言 |
-| `tia-review check --standard <sicar\|eddi> --in <导出目录> --out <rpt>` | 必须显式选择标准框架，运行该框架规则并输出 MD/CSV |
-| `tia-review check --standard sicar ... --profile <auto\|plc19_rf\|plc13_ub>` | 在 SICAR 框架内按工艺 profile 覆盖项目参数（默认 auto） |
+| `tia-review check --standard sicar --in <导出目录> --project-info <确认 JSON> --out <rpt>` | 完成工程师项目确认并对账后运行 SICAR 规则 |
+| `tia-review check --standard eddi --in <导出目录> --out <rpt>` | 运行 EDDI 规则；当前无规则时明确停止 |
+| `tia-review check --standard sicar ... --project-info <确认 JSON> --profile <auto\|plc19_rf\|plc13_ub>` | 按已确认的 profile 覆盖 SICAR 项目参数（默认 auto） |
 | `tia-review rules [--standard <sicar\|eddi>] [--md]` | 列出指定标准规则；省略标准时列出全部规则并显示归属 |
 | `tia-review newrule <ID> --standard <sicar\|eddi> ...` | 在指定标准分类下生成规则三件套骨架 |
 
-`check` 必须先选标准；以下示例均以 SICAR 为例：
+`check` 必须先选标准；SICAR 还必须传入经工程师确认、并与本次 profile 一致的项目信息 JSON。以下分类选项需附加完整的 `--in`、`--out` 与 `--project-info` 参数：
 
 ```powershell
 --standard sicar --only A05                 # 只跑一条
@@ -160,11 +179,12 @@ profile 按焊装车间的工艺段/层级组织，不是按 PLC 编号组织：
 
 ```powershell
 # 默认自动识别
-python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 --out rpt
+python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 `
+  --project-info ..\项目资料\plc13-ub.json --out rpt
 
-# 强制指定 / 关闭
-python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 --out rpt --profile plc13_ub
-python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 --out rpt --profile none
+# 强制指定；项目信息中的 profile 也必须是 plc13_ub
+python -m tia_review check --standard sicar --in ..\导出-V19-PLC13 `
+  --project-info ..\项目资料\plc13-ub.json --out rpt --profile plc13_ub
 ```
 
 SICAR profile 文件在 `standards/profiles/*.json`，只覆盖 SICAR 的标准参数段（模式数、UserDefine、安全区映射、命名归一化、保持范围），**不改规则代码**。其他标准只能读取各自框架目录下的 profile，不得共用 SICAR profile。
@@ -265,8 +285,8 @@ tests/fixtures/A13/                       # 样本（可选，小样本 < 50 KB�
 |---|---|
 | `model/parse-report.json` | 块数、语句数、未支持元件、未解析条件、0 语句块、解析失败 |
 | `rpt/coverage.md` | 覆盖率与缺口（先看这个） |
-| `检查结果/check-report.md` | 每条规则的发现（MD） |
-| `检查结果/findings.csv` | 标准、规则、级别、块、评审项、问题、证据（CSV） |
+| `检查结果-全规则/check-report.md` | 每条规则的发现（MD） |
+| `检查结果-全规则/findings.csv` | 标准、规则、级别、块、评审项、问题、证据（CSV） |
 
 - **error**：确定的违规，需修。
 - **warn**：需人工确认的偏差/风险。
@@ -283,19 +303,18 @@ src/tia_review/
 ├─ ir.py                冻结的 IR 契约（Operand/Pin/Call/Network/Block/Graph）
 ├─ xmlio.py             命名空间无关的 XML 读取 + 版本自检
 ├─ project.py           导出目录 → Project
-├─ parse/               blocks(唯一分派) / lad / stl / scl / graph / dbview
+├─ parse/               blocks(唯一分派) / lad / stl / scl / graph / dbview / tags
 ├─ rules/               base / registry(自动发现) / categories / consts / safety_util / impl
 ├─ report/              覆盖率与缺口
 ├─ scaffold.py          newrule 模板
 ├─ verify.py            基线断言
 └─ cli.py               version-check / parse / report / verify / check / rules / newrule
 
-standards/              规则常量（块号、管脚、分类、豁免清单、PN/PN 规则）
+standards/              规则常量（块号、管脚、分类、豁免清单、PN/PN）+ profiles/ + eddi/
 tools/                  只读导出脚本（PowerShell 5.1）
-tests/                  49 个测试文件（规则正反例 + LAD 连线 + Graph 动作 + 分类）
+tests/                  54 个测试文件 / 352 个测试函数（规则正反例 + LAD 连线 + Graph 动作 + 分类）
 goldens/                解析基线
 评审表分析-20261128/    100 项评审表覆盖矩阵、A2 执行计划/台账、P0 五份口径确认单
-需求池.md               阶段 C 需求（工艺信息采集 UI / 安全区相邻关系）
 ```
 
 ---
@@ -318,10 +337,8 @@ goldens/                解析基线
 
 | 文档 | 内容 |
 |---|---|
-| [`AGENTS.md`](AGENTS.md) | 开发契约：只读、零依赖、IR、32 条实测坑、任务表 |
+| [`AGENTS.md`](AGENTS.md) | 开发契约：只读、零依赖、IR、34 条实测坑、任务表 |
 | [`rules.md`](rules.md) | 规则清单（自动生成） |
-| [`需求池.md`](需求池.md) | 阶段 C：工艺信息采集 UI、安全区相邻关系等 |
-| [`开发说明-模块实现规格.md`](开发说明-模块实现规格.md) | 模块级实现规格 |
 | [`标准拆解-PLC重点逻辑规范V1.3.md`](标准拆解-PLC重点逻辑规范V1.3.md) | 标准条文 → 可判定规则的 A/B/C/D 分流 |
 | [`交付说明.md`](交付说明.md) | 包内容导览 |
 

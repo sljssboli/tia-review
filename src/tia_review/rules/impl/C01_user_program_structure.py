@@ -96,7 +96,11 @@ class C01UserProgramStructure(Rule):
                         evidence=f"组：{gname}"))
 
             # 4. 编号 = 基号 + 名称前缀
-            base = min(getattr(b, "number", 0) for b in bs)
+            project_station = self._project_station(ctx, group)
+            base = (
+                project_station["block_base"] if project_station
+                else min(getattr(b, "number", 0) for b in bs)
+            )
             for b in bs:
                 m = re.match(r"(\d+)\.", getattr(b, "name", "") or "")
                 if not m:
@@ -108,7 +112,8 @@ class C01UserProgramStructure(Rule):
                     out.append(self.finding(
                         b.name,
                         f"块号与名称前缀不对应：块号 {b.number}，基号 {base}，前缀 {prefix}",
-                        level="warn"))
+                        level="warn",
+                        evidence="项目确认的工位块号基址" if project_station else "按组内最小块号推定"))
 
             out.append(self.finding(
                 gname, f"站结构检查：{len(bs)} 个块，Main={main.name}", level="info"))
@@ -120,4 +125,33 @@ class C01UserProgramStructure(Rule):
             out.append(self.finding(
                 "全工程", f"用户程序站结构检查：{stations} 个站、{total_blocks} 个块",
                 level="info"))
+        if ctx.project_info:
+            expected = ctx.project_info["stations"]
+            actual_text = "\n".join(
+                f"{getattr(block, 'name', '')} {getattr(block, 'group_path', '')}"
+                for block in blocks
+            ).casefold()
+            missing = [
+                station["code"] for station in expected
+                if station["code"].casefold() not in actual_text
+                and not any(alias.casefold() in actual_text for alias in station["aliases"])
+            ]
+            if missing:
+                out.append(self.finding(
+                    "全工程", "项目信息登记的工位未匹配到程序块：" + "、".join(missing),
+                    level="error", evidence="project-info.stations"))
+            out.append(self.finding(
+                "全工程", f"项目信息登记工位 {len(expected)} 个；程序结构识别 {stations} 个",
+                level="info", evidence="project-info.stations"))
         return out
+
+    @staticmethod
+    def _project_station(ctx: RuleContext, group: str) -> dict | None:
+        if not ctx.project_info:
+            return None
+        text = group.casefold()
+        for station in ctx.project_info["stations"]:
+            aliases = [station["code"], *station["aliases"]]
+            if any(value.casefold() in text for value in aliases if value):
+                return station
+        return None
