@@ -3,373 +3,459 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#102a43">
+  <meta name="theme-color" content="#0d2233">
   <title>tia-review · 本机静态检查</title>
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand-mark" aria-hidden="true">TR</div>
-    <div>
-      <p class="eyebrow">TIA PORTAL · OFFLINE REVIEW</p>
-      <h1>tia-review</h1>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">TR</div>
+      <div>
+        <p class="eyebrow">TIA PORTAL · OFFLINE REVIEW</p>
+        <h1>tia-review</h1>
+      </div>
     </div>
-    <span class="local-badge"><span></span>仅本机运行</span>
+    <div class="topbar-actions">
+      <button id="openRulesButton" class="topbar-button" type="button" aria-haspopup="dialog" aria-controls="rulesDrawer" aria-expanded="false">规则目录</button>
+      <span class="local-badge"><span></span>仅本机运行 · 只读</span>
+    </div>
   </header>
 
-  <main>
-    <section class="intro">
+  <div class="app-shell">
+    <aside class="step-rail" aria-label="检查流程">
+      <div class="rail-head">
+        <p class="eyebrow">CHECK FLOW</p>
+        <h2>检查流程</h2>
+      </div>
+      <ol class="step-list">
+        <li>
+          <button class="step-link" type="button" data-step="1">
+            <span class="step-index">1</span>
+            <span class="step-text"><strong>确认检查标准</strong><small>标准框架与 profile</small></span>
+          </button>
+        </li>
+        <li>
+          <button class="step-link" type="button" data-step="2">
+            <span class="step-index">2</span>
+            <span class="step-text"><strong>导入工程信息</strong><small>PLC、区站与设备</small></span>
+          </button>
+        </li>
+        <li>
+          <button class="step-link" type="button" data-step="3">
+            <span class="step-index">3</span>
+            <span class="step-text"><strong>导出与对账</strong><small>确认并保存项目信息</small></span>
+          </button>
+        </li>
+        <li>
+          <button class="step-link" type="button" data-step="4">
+            <span class="step-index">4</span>
+            <span class="step-text"><strong>运行静态检查</strong><small>解析、覆盖与规则报告</small></span>
+          </button>
+        </li>
+      </ol>
+      <div class="rail-foot">
+        <div class="rail-bar" aria-hidden="true"><span id="railBarFill"></span></div>
+        <span id="stepProgress">1 / 4</span>
+      </div>
+    </aside>
+
+    <main class="flow">
+      <section class="step-card is-active" data-step="1" id="stepStandard">
+        <header class="step-card-head">
+          <span class="step-num">01</span>
+          <div class="step-card-title">
+            <h2>确认检查标准</h2>
+            <p>先确认本次工程采用哪套标准与 profile，再选择已导出的工程。</p>
+          </div>
+          <span class="step-status" data-status-for="1">进行中</span>
+        </header>
+        <div class="step-card-body">
+          <div class="field-grid standard-grid">
+            <label class="field">
+              <span>标准框架</span>
+              <select id="standardSelect" required></select>
+            </label>
+            <label class="field">
+              <span>项目 profile</span>
+              <select id="profileSelect"></select>
+              <small>Profile 只覆盖所选标准的项目参数。</small>
+            </label>
+            <label class="field span-2">
+              <span>SimaticML 导出目录</span>
+              <input id="exportDir" type="text" placeholder="例如：C:\tx\run1" autocomplete="off">
+            </label>
+          </div>
+
+          <div id="standardNotice" class="notice" role="status"></div>
+          <label class="confirm-row">
+            <input id="standardConfirmed" type="checkbox">
+            <span id="confirmText">我已确认本次工程采用所选标准。</span>
+          </label>
+          <div class="step-actions">
+            <span class="step-hint">确认标准后才能进入下一步。</span>
+            <button id="step1Next" class="button primary" type="button" disabled>下一步：导入工程信息</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="step-card" data-step="2" id="stepProject">
+        <header class="step-card-head">
+          <span class="step-num">02</span>
+          <div class="step-card-title">
+            <h2>导入工程信息</h2>
+            <p>登记现场确认的数量、区站与设备层级，并可与导出内容对账。</p>
+          </div>
+          <span class="step-status" data-status-for="2">未解锁</span>
+        </header>
+        <div class="step-card-body">
+          <div id="draftBanner" class="draft-banner" hidden>
+            <span>发现上次未保存的草稿。</span>
+            <div class="draft-banner-actions">
+              <button id="restoreDraftButton" class="button secondary small-button" type="button">恢复草稿</button>
+              <button id="discardDraftButton" class="button secondary small-button" type="button">丢弃</button>
+            </div>
+          </div>
+
+          <div class="table-toolbar">
+            <div>
+              <strong>表格模板（.xlsx）</strong>
+              <small>下载模板 → 用 Excel/WPS 编辑 → 导入回本页；或直接从导出工程反向生成草稿。设备表按“阀岛 → 阀片/传感器 → 气缸”链路排序。</small>
+            </div>
+            <div class="table-actions">
+              <button id="downloadTemplateButton" class="button secondary small-button" type="button">下载空白模板</button>
+              <button id="exportWorkbookButton" class="button secondary small-button" type="button">导出当前表单</button>
+              <label class="button secondary small-button file-button">
+                导入 Excel
+                <input id="importWorkbookInput" class="sr-only" type="file" accept=".xlsx">
+              </label>
+              <button id="deriveButton" class="button secondary small-button" type="button">从工程反向生成表单</button>
+              <button id="loadProjectInfoButton" class="button secondary small-button" type="button">载入已有信息</button>
+            </div>
+          </div>
+
+          <p id="step2Message" class="form-message" role="alert" hidden></p>
+          <p id="nonSicarNote" class="notice" hidden>
+            所选标准不需要登记 SICAR 工程信息；可直接进入下一步。静态检查是否可运行取决于该标准是否已有规则。
+          </p>
+
+          <div id="projectWizard">
+            <div class="subtabs" role="tablist" aria-label="工程信息分类">
+              <button class="subtab is-active" type="button" role="tab" data-subtab="identify">识别信息</button>
+              <button class="subtab" type="button" role="tab" data-subtab="zones">数量与区站</button>
+              <button class="subtab" type="button" role="tab" data-subtab="devices">设备与 IO</button>
+              <button class="subtab" type="button" role="tab" data-subtab="hardware">硬件接口</button>
+            </div>
+
+            <div class="subtab-panel is-active" data-subpanel="identify">
+              <details class="form-section" open>
+                <summary>
+                  <span>工程识别信息</span>
+                  <small>PLC、TIA 版本、确认人及 OPMODE</small>
+                </summary>
+                <div class="section-content">
+                  <div class="field-grid project-main-fields">
+                    <label class="field">
+                      <span>项目信息文件（JSON）</span>
+                      <input id="projectInfoPath" type="text" value="projects\project-info.json" autocomplete="off">
+                    </label>
+                    <label class="field">
+                      <span>确认工程师</span>
+                      <input id="engineerName" type="text" placeholder="姓名/工号" autocomplete="name">
+                    </label>
+                    <label class="field">
+                      <span>PLC / 工程名称</span>
+                      <input id="plcName" type="text" placeholder="例如：QrSicar_RF010-070-PLC19-CN">
+                    </label>
+                    <label class="field">
+                      <span>PLC 编号</span>
+                      <input id="plcNumber" type="number" min="1" step="1">
+                    </label>
+                    <label class="field">
+                      <span>TIA 版本</span>
+                      <input id="tiaVersion" type="text" list="tiaVersionOptions" placeholder="选择或输入版本，如 V17">
+                      <datalist id="tiaVersionOptions">
+                        <option value="V13"></option><option value="V14"></option>
+                        <option value="V15"></option><option value="V16"></option>
+                        <option value="V17"></option><option value="V18"></option>
+                        <option value="V19"></option>
+                      </datalist>
+                    </label>
+                    <label class="field">
+                      <span>OPMODE 数量</span>
+                      <input id="opmodeCount" type="number" min="1" step="1">
+                    </label>
+                    <label class="field span-2">
+                      <span>OPMODE 面板清单（JSON 对象，例如 {"01":[1,2],"02":[3]}）</span>
+                      <input id="opmodePanels" type="text" value="{}" spellcheck="false">
+                    </label>
+                  </div>
+                </div>
+              </details>
+
+              <details class="form-section" open>
+                <summary>
+                  <span>现场确认数量</span>
+                  <small>与安全区、工位和设备清单逐项对账</small>
+                </summary>
+                <div class="section-content">
+                  <div class="count-grid">
+                    <label class="field"><span>安全区</span><input id="countZones" type="number" min="1" step="1"></label>
+                    <label class="field"><span>工位</span><input id="countStations" type="number" min="1" step="1"></label>
+                    <label class="field"><span>机器人</span><input id="countRobots" type="number" min="0" step="1"></label>
+                    <label class="field"><span>驱动器/变频器</span><input id="countDrivers" type="number" min="0" step="1"></label>
+                    <label class="field"><span>阀岛</span><input id="countValveIslands" type="number" min="0" step="1"></label>
+                    <label class="field"><span>传感器</span><input id="countSensors" type="number" min="0" step="1"></label>
+                    <label class="field"><span>阀片</span><input id="countValvePieces" type="number" min="0" step="1"></label>
+                    <label class="field"><span>气缸</span><input id="countCylinders" type="number" min="0" step="1"></label>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="subtab-panel" data-subpanel="zones">
+              <details class="form-section" open>
+                <summary>
+                  <span>安全区与相邻关系</span>
+                  <small>双向相邻校验 · 按区核对设备数量</small>
+                </summary>
+                <div class="section-content repeat-section">
+                  <div class="repeat-heading">
+                    <div><p>相邻关系必须双向登记；设备数量与设备清单自动核对。</p></div>
+                    <button class="button small-button" type="button" data-add-row="zone">添加安全区</button>
+                  </div>
+                  <div id="zoneRows" class="repeat-list"></div>
+                </div>
+              </details>
+
+              <details class="form-section" open>
+                <summary>
+                  <span>工位清单</span>
+                  <small>所属安全区、OPMODE、块号基址及站内数量</small>
+                </summary>
+                <div class="section-content repeat-section">
+                  <div class="repeat-heading">
+                    <div><p>每个工位填写所属安全区、OPMODE、块号基址及站内设备数量。</p></div>
+                    <button class="button small-button" type="button" data-add-row="station">添加工位</button>
+                  </div>
+                  <div id="stationRows" class="repeat-list"></div>
+                </div>
+              </details>
+            </div>
+
+            <div class="subtab-panel" data-subpanel="devices">
+              <details class="form-section" open>
+                <summary>
+                  <span>设备与层级清单</span>
+                  <small>设备归属 · 导出名称、变量和 ProDiag 对账</small>
+                </summary>
+                <div class="section-content repeat-section">
+                  <div class="repeat-heading">
+                    <div><p>传感器/阀片归属阀岛；气缸归属阀片。设备明细会与导出对象对账。</p></div>
+                    <button class="button small-button" type="button" data-add-row="device">添加设备</button>
+                  </div>
+                  <div id="deviceRows" class="repeat-list"></div>
+                  <p class="repeat-caption">设备链路预览（由“父设备ID”自动生成；异常链路会标红）</p>
+                  <div id="deviceTree" class="device-tree" aria-live="polite">
+                    添加设备后在此查看阀岛 → 阀片/传感器 → 气缸的链路。
+                  </div>
+                </div>
+              </details>
+
+              <details class="form-section" open>
+                <summary>
+                  <span>IO 点位</span>
+                  <small>机器人 / 阀岛 / 变频器 IO · 硬件地址与信号名</small>
+                </summary>
+                <div class="section-content repeat-section">
+                  <div class="repeat-heading">
+                    <div><p>一行一个点位；地址如 %I0.0 / %Q1.2。用于核对设备 IO 与图纸、变量表是否一致。</p></div>
+                    <button class="button small-button" type="button" data-add-row="io">添加 IO 点位</button>
+                  </div>
+                  <div id="ioRows" class="repeat-list"></div>
+                </div>
+              </details>
+
+              <details class="form-section" open>
+                <summary>
+                  <span>机器人干涉区</span>
+                  <small>R14 · 每台机器人的干涉区编号与对手机器人</small>
+                </summary>
+                <div class="section-content repeat-section">
+                  <div class="repeat-heading">
+                    <div><p>按现场/图纸登记机器人使用的干涉区编号；同一区号只能对应一台对手机器人，用于 R14 一对一核查。</p></div>
+                    <button class="button small-button" type="button" data-add-row="collision">添加干涉区</button>
+                  </div>
+                  <div id="collisionRows" class="repeat-list"></div>
+                </div>
+              </details>
+            </div>
+
+            <div class="subtab-panel" data-subpanel="hardware">
+              <details class="form-section" open>
+                <summary>
+                  <span>硬件与跨 PLC 接口</span>
+                  <small>PN/PN 对端、F-DI 类型与现场开关</small>
+                </summary>
+                <div class="section-content hardware-grid">
+                  <div class="repeat-section">
+                    <div class="repeat-heading">
+                      <div><h3>PN/PN 对端</h3><p>无跨 PLC 安全交换时可不添加。</p></div>
+                      <button class="button small-button" type="button" data-add-row="pn">添加对端</button>
+                    </div>
+                    <div id="pnRows" class="repeat-list"></div>
+                  </div>
+                  <div class="hardware-card">
+                    <h3>安全硬件与模板开关</h3>
+                    <div class="field-grid compact-grid">
+                      <label class="field"><span>安全 F-DI 从站类型</span><input id="fdiType" type="text" placeholder="ET200SP / 其他"></label>
+                      <label class="field"><span>每模块通道数</span><input id="fdiChannels" type="number" min="1" step="1"></label>
+                    </div>
+                    <label class="toggle-row"><input id="reservedSlideDoor" type="checkbox"><span>现场使用滑门安全信号</span></label>
+                    <label class="toggle-row"><input id="reservedRobotOutputs" type="checkbox"><span>现场使用机器人安全输出</span></label>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="step-actions">
+            <button id="step2Prev" class="button secondary" type="button">上一步</button>
+            <span class="step-hint">填写完成后进入对账。</span>
+            <button id="step2Next" class="button primary" type="button">下一步：导出与对账</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="step-card" data-step="3" id="stepReconcile">
+        <header class="step-card-head">
+          <span class="step-num">03</span>
+          <div class="step-card-title">
+            <h2>导出与对账</h2>
+            <p>确认填写内容与导出工程一致，再保存经过版本化的项目信息。</p>
+          </div>
+          <span id="reconcileStatus" class="step-status" data-status-for="3">未解锁</span>
+        </header>
+        <div class="step-card-body">
+          <div id="reconcileSummary" class="reconcile-summary">填写工程信息后在此核对摘要。</div>
+          <label class="confirm-row project-confirm-row">
+            <input id="projectInfoConfirmed" type="checkbox">
+            <span>我确认以上 PLC、数量、区间相邻关系、工位/设备层级、阀岛传感器/阀片/气缸数量及硬件信息来自本项目现场资料，并已检查完整性。</span>
+          </label>
+          <div class="project-actions">
+            <span id="projectInfoStatus" class="status-pill">未确认</span>
+            <button id="saveProjectInfoButton" class="button primary" type="button" disabled>校验、对账并确认保存</button>
+          </div>
+          <div id="projectInfoOutput" class="project-report" role="status" aria-live="polite">
+            完成确认后点击保存。对账有错误时，静态检查保持禁用。
+          </div>
+          <div class="step-actions">
+            <button id="step3Prev" class="button secondary" type="button">上一步</button>
+            <span class="step-hint">保存成功后即可运行静态检查。</span>
+            <button id="step3Next" class="button primary" type="button" disabled>下一步：运行静态检查</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="step-card" data-step="4" id="stepRun">
+        <header class="step-card-head">
+          <span class="step-num">04</span>
+          <div class="step-card-title">
+            <h2>运行静态检查</h2>
+            <p>解析导出文件、生成覆盖率报告，并按所选标准运行规则。</p>
+          </div>
+          <span class="step-status" data-status-for="4">未解锁</span>
+        </header>
+        <div class="step-card-body">
+          <details class="run-settings" open>
+            <summary>运行参数<small>模型 / 报告目录与规则分类</small></summary>
+            <div class="field-grid run-grid">
+              <label class="field">
+                <span>模型输出目录</span>
+                <input id="modelDir" type="text" value="model" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>覆盖率报告目录</span>
+                <input id="coverageDir" type="text" value="rpt" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>检查报告目录</span>
+                <input id="checkDir" type="text" value="检查结果" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>规则分类（可选）</span>
+                <select id="checkCategory"></select>
+              </label>
+            </div>
+          </details>
+
+          <div class="run-actions">
+            <button id="parseButton" class="button secondary" type="button">解析并生成覆盖率报告</button>
+            <button id="checkButton" class="button primary" type="button" disabled>运行静态检查</button>
+            <small id="checkHint" class="button-hint">先确认标准后才能运行。</small>
+          </div>
+
+          <section class="result-card" id="resultCard">
+            <div class="result-heading">
+              <div>
+                <p class="eyebrow">RESULT</p>
+                <h3 id="resultTitle">等待操作</h3>
+              </div>
+              <span id="resultStatus" class="status-pill" aria-live="polite">就绪</span>
+            </div>
+            <p id="resultPath" class="result-path"></p>
+            <pre id="resultOutput" class="report-preview">选择操作后，运行信息和生成的 Markdown 报告会显示在这里。</pre>
+          </section>
+
+          <div class="step-actions">
+            <button id="step4Prev" class="button secondary" type="button">上一步</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+  <aside id="rulesDrawer" class="drawer" role="dialog" aria-modal="true" aria-label="规则目录" aria-hidden="true" hidden>
+    <div class="drawer-head">
       <div>
-        <p class="eyebrow">PLC 静态检查工作台</p>
-        <h2>从导出文件到可复核的检查报告</h2>
-        <p class="intro-copy">选择标准、解析项目、查看覆盖缺口并运行规则。前端仅处理已导出的工程文件，不连接或修改 TIA Portal 项目。</p>
+        <p class="eyebrow">RULES</p>
+        <h3>规则目录</h3>
       </div>
-      <div class="safe-note">
-        <span class="safe-icon" aria-hidden="true">✓</span>
-        <span><strong>只读边界</strong><br>不执行下载、导入、保存或 PLC 写入</span>
-      </div>
-    </section>
-
-    <nav class="tabs" aria-label="工作区">
-      <button class="tab active" type="button" data-tab="review">项目检查</button>
-      <button class="tab" type="button" data-tab="rules">规则目录</button>
-    </nav>
-
-    <section class="panel active" id="panel-review">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">01 / STANDARD</p>
-          <h2>确认检查标准</h2>
-        </div>
-        <span class="step-tag">每个工程单独确认</span>
-      </div>
-
-      <div class="field-grid standard-grid">
-        <label class="field">
-          <span>标准框架</span>
-          <select id="standardSelect" required></select>
-        </label>
-        <label class="field">
-          <span>项目 profile</span>
-          <select id="profileSelect"></select>
-          <small>Profile 只覆盖所选标准的项目参数。</small>
-        </label>
-      </div>
-
-      <div id="standardNotice" class="notice" role="status"></div>
-      <label class="confirm-row">
-        <input id="standardConfirmed" type="checkbox">
-        <span id="confirmText">我已确认本次工程采用所选标准。</span>
+      <button id="closeRulesButton" class="drawer-close" type="button" aria-label="关闭规则目录">×</button>
+    </div>
+    <p class="drawer-context">当前标准：<strong id="rulesStandardLabel">—</strong> · <span id="ruleCount">加载中</span></p>
+    <div class="drawer-controls">
+      <label class="field">
+        <span>检查分类</span>
+        <select id="rulesCategory"></select>
       </label>
+      <label class="field">
+        <span>搜索规则</span>
+        <input id="rulesSearch" type="search" placeholder="输入规则 ID 或关键字">
+      </label>
+    </div>
+    <div id="rulesNotice" class="notice compact-notice" role="status"></div>
+    <div class="table-wrap drawer-table">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>分类</th>
+            <th>规则</th>
+            <th>级别</th>
+            <th>评审项</th>
+            <th>状态</th>
+            <th>依据</th>
+          </tr>
+        </thead>
+        <tbody id="rulesBody"></tbody>
+      </table>
+    </div>
+  </aside>
 
-      <div class="section-heading section-heading-spaced">
-        <div>
-          <p class="eyebrow">02 / INPUT</p>
-          <h2>选择已导出的工程</h2>
-        </div>
-      </div>
-      <p class="muted">填写导出目录的本机路径。若尚未导出，请先按项目规范运行只读导出流程。</p>
-      <div class="field-grid">
-        <label class="field wide">
-          <span>SimaticML 导出目录</span>
-          <input id="exportDir" type="text" placeholder="例如：C:\tx\run1" autocomplete="off">
-        </label>
-      </div>
-
-      <section class="project-wizard" id="projectWizard">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">PROJECT CONFIRMATION</p>
-            <h2>工程基础信息与设备关系</h2>
-          </div>
-          <span id="projectInfoStatus" class="status-pill">未确认</span>
-        </div>
-        <p class="muted">
-          先登记现场确认的数量和对象，再与导出文件对账。数量、清单或从属关系不一致时不能进入静态检查。
-          信息以版本化 JSON 保存；设备明细是检查输入，不会写入 PLC。
-        </p>
-
-        <div class="table-toolbar">
-          <div>
-            <strong>表格模板（.xlsx）</strong>
-            <small>下载模板 → 用 Excel/WPS 编辑 → 导入回本页。设备表按“阀岛 → 阀片/传感器 → 气缸”链路排序。</small>
-          </div>
-          <div class="table-actions">
-            <button id="downloadTemplateButton" class="button secondary small-button" type="button">下载空白模板</button>
-            <button id="exportWorkbookButton" class="button secondary small-button" type="button">导出当前表单</button>
-            <label class="button secondary small-button file-button">
-              导入 Excel
-              <input id="importWorkbookInput" type="file" accept=".xlsx" hidden>
-            </label>
-            <button id="deriveButton" class="button primary small-button" type="button">从工程反向生成表单</button>
-          </div>
-        </div>
-
-        <details class="form-section" open>
-          <summary>
-            <span>工程识别信息</span>
-            <small>PLC、TIA 版本、确认人及 OPMODE</small>
-          </summary>
-          <div class="section-content">
-            <div class="field-grid project-main-fields">
-              <label class="field">
-                <span>项目信息文件（JSON）</span>
-                <input id="projectInfoPath" type="text" value="projects\project-info.json" autocomplete="off">
-              </label>
-              <label class="field">
-                <span>确认工程师</span>
-                <input id="engineerName" type="text" placeholder="姓名/工号" autocomplete="name">
-              </label>
-              <label class="field">
-                <span>PLC / 工程名称</span>
-                <input id="plcName" type="text" placeholder="例如：QrSicar_RF010-070-PLC19-CN">
-              </label>
-              <label class="field">
-                <span>PLC 编号</span>
-                <input id="plcNumber" type="number" min="1" step="1">
-              </label>
-              <label class="field">
-                <span>TIA 版本</span>
-                <select id="tiaVersion">
-                  <option value="">选择版本</option>
-                  <option>V16</option><option>V17</option><option>V19</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>OPMODE 数量</span>
-                <input id="opmodeCount" type="number" min="1" step="1">
-              </label>
-              <label class="field wide">
-                <span>OPMODE 面板清单（JSON 对象，例如 {"01":[1,2],"02":[3]}）</span>
-                <input id="opmodePanels" type="text" value="{}" spellcheck="false">
-              </label>
-            </div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>现场确认数量</span>
-            <small>与安全区、工位和设备清单逐项对账</small>
-          </summary>
-          <div class="section-content">
-            <div class="count-grid">
-              <label class="field"><span>安全区</span><input id="countZones" type="number" min="1" step="1"></label>
-              <label class="field"><span>工位</span><input id="countStations" type="number" min="1" step="1"></label>
-              <label class="field"><span>机器人</span><input id="countRobots" type="number" min="0" step="1"></label>
-              <label class="field"><span>驱动器/变频器</span><input id="countDrivers" type="number" min="0" step="1"></label>
-              <label class="field"><span>阀岛</span><input id="countValveIslands" type="number" min="0" step="1"></label>
-              <label class="field"><span>传感器</span><input id="countSensors" type="number" min="0" step="1"></label>
-              <label class="field"><span>阀片</span><input id="countValvePieces" type="number" min="0" step="1"></label>
-              <label class="field"><span>气缸</span><input id="countCylinders" type="number" min="0" step="1"></label>
-            </div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>安全区与相邻关系</span>
-            <small>双向相邻校验 · 按区核对设备数量</small>
-          </summary>
-          <div class="section-content repeat-section">
-            <div class="repeat-heading">
-              <div><p>相邻关系必须双向登记；设备数量与设备清单自动核对。</p></div>
-              <button class="button small-button" type="button" data-add-row="zone">添加安全区</button>
-            </div>
-            <div id="zoneRows" class="repeat-list"></div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>工位清单</span>
-            <small>所属安全区、OPMODE、块号基址及站内数量</small>
-          </summary>
-          <div class="section-content repeat-section">
-            <div class="repeat-heading">
-              <div><p>每个工位填写所属安全区、OPMODE、块号基址及站内设备数量。</p></div>
-              <button class="button small-button" type="button" data-add-row="station">添加工位</button>
-            </div>
-            <div id="stationRows" class="repeat-list"></div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>设备与层级清单</span>
-            <small>设备归属 · 导出名称、变量和 ProDiag 对账</small>
-          </summary>
-          <div class="section-content repeat-section">
-            <div class="repeat-heading">
-              <div><p>传感器/阀片归属阀岛；气缸归属阀片。设备明细会与导出对象对账。</p></div>
-              <button class="button small-button" type="button" data-add-row="device">添加设备</button>
-            </div>
-            <div id="deviceRows" class="repeat-list"></div>
-            <p class="repeat-caption">设备链路预览（由“父设备ID”自动生成；异常链路会标红）</p>
-            <div id="deviceTree" class="device-tree" aria-live="polite">
-              添加设备后在此查看阀岛 → 阀片/传感器 → 气缸的链路。
-            </div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>IO 点位</span>
-            <small>机器人 / 阀岛 / 变频器 IO · 硬件地址与信号名</small>
-          </summary>
-          <div class="section-content repeat-section">
-            <div class="repeat-heading">
-              <div><p>一行一个点位；地址如 %I0.0 / %Q1.2。用于核对设备 IO 与图纸、变量表是否一致。</p></div>
-              <button class="button small-button" type="button" data-add-row="io">添加 IO 点位</button>
-            </div>
-            <div id="ioRows" class="repeat-list"></div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>机器人干涉区</span>
-            <small>R14 · 每台机器人的干涉区编号与对手机器人</small>
-          </summary>
-          <div class="section-content repeat-section">
-            <div class="repeat-heading">
-              <div><p>按现场/图纸登记机器人使用的干涉区编号；同一区号只能对应一台对手机器人，用于 R14 一对一核查。</p></div>
-              <button class="button small-button" type="button" data-add-row="collision">添加干涉区</button>
-            </div>
-            <div id="collisionRows" class="repeat-list"></div>
-          </div>
-        </details>
-
-        <details class="form-section">
-          <summary>
-            <span>硬件与跨 PLC 接口</span>
-            <small>PN/PN 对端、F-DI 类型与现场开关</small>
-          </summary>
-          <div class="section-content hardware-grid">
-            <div class="repeat-section">
-              <div class="repeat-heading">
-                <div><h3>PN/PN 对端</h3><p>无跨 PLC 安全交换时可不添加。</p></div>
-                <button class="button small-button" type="button" data-add-row="pn">添加对端</button>
-              </div>
-              <div id="pnRows" class="repeat-list"></div>
-            </div>
-            <div class="hardware-card">
-              <h3>安全硬件与模板开关</h3>
-              <div class="field-grid compact-grid">
-                <label class="field"><span>安全 F-DI 从站类型</span><input id="fdiType" type="text" placeholder="ET200SP / 其他"></label>
-                <label class="field"><span>每模块通道数</span><input id="fdiChannels" type="number" min="1" step="1"></label>
-              </div>
-              <label class="toggle-row"><input id="reservedSlideDoor" type="checkbox"><span>现场使用滑门安全信号</span></label>
-              <label class="toggle-row"><input id="reservedRobotOutputs" type="checkbox"><span>现场使用机器人安全输出</span></label>
-            </div>
-          </div>
-        </details>
-
-        <label class="confirm-row project-confirm-row">
-          <input id="projectInfoConfirmed" type="checkbox">
-          <span>我确认以上 PLC、数量、区间相邻关系、工位/设备层级、阀岛传感器/阀片/气缸数量及硬件信息来自本项目现场资料，并已检查完整性。</span>
-        </label>
-        <div class="project-actions">
-          <button id="loadProjectInfoButton" class="button secondary" type="button">载入已有信息</button>
-          <button id="saveProjectInfoButton" class="button primary" type="button">校验、对账并确认保存</button>
-        </div>
-        <div id="projectInfoOutput" class="project-report" role="status" aria-live="polite">
-          填写项目资料后，先完成确认和导出对账。对账有错误时，静态检查保持禁用。
-        </div>
-      </section>
-
-      <div class="workflow-grid">
-        <article class="workflow-card">
-          <div class="card-icon parse-icon" aria-hidden="true">01</div>
-          <h3>解析与覆盖率</h3>
-          <p>生成 IR 模型、解析缺口与覆盖率报告。</p>
-          <div class="field-grid compact-grid">
-            <label class="field">
-              <span>模型输出目录</span>
-              <input id="modelDir" type="text" value="model" autocomplete="off">
-            </label>
-            <label class="field">
-              <span>覆盖率报告目录</span>
-              <input id="coverageDir" type="text" value="rpt" autocomplete="off">
-            </label>
-          </div>
-          <button id="parseButton" class="button secondary" type="button">解析并生成报告</button>
-        </article>
-
-        <article class="workflow-card">
-          <div class="card-icon check-icon" aria-hidden="true">02</div>
-          <h3>静态规则检查</h3>
-          <p>只运行所选标准下的规则，不会跨框架混用。</p>
-          <div class="field-grid compact-grid">
-            <label class="field">
-              <span>规则分类（可选）</span>
-              <select id="checkCategory"></select>
-            </label>
-            <label class="field">
-              <span>检查报告目录</span>
-              <input id="checkDir" type="text" value="检查结果" autocomplete="off">
-            </label>
-          </div>
-          <button id="checkButton" class="button primary" type="button" disabled>运行静态检查</button>
-          <small id="checkHint" class="button-hint">先确认标准后才能运行。</small>
-        </article>
-      </div>
-
-      <section class="result-card" aria-live="polite">
-        <div class="result-heading">
-          <div>
-            <p class="eyebrow">RESULT</p>
-            <h3 id="resultTitle">等待操作</h3>
-          </div>
-          <span id="resultStatus" class="status-pill">就绪</span>
-        </div>
-        <p id="resultPath" class="result-path"></p>
-        <pre id="resultOutput" class="report-preview">选择操作后，运行信息和生成的 Markdown 报告会显示在这里。</pre>
-      </section>
-    </section>
-
-    <section class="panel" id="panel-rules">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">03 / RULES</p>
-          <h2>规则目录</h2>
-        </div>
-        <span id="ruleCount" class="step-tag">加载中</span>
-      </div>
-      <div class="field-grid browser-controls">
-        <label class="field">
-          <span>标准框架</span>
-          <select id="rulesStandard"></select>
-        </label>
-        <label class="field">
-          <span>检查分类</span>
-          <select id="rulesCategory"></select>
-        </label>
-        <label class="field">
-          <span>搜索规则</span>
-          <input id="rulesSearch" type="search" placeholder="输入规则 ID 或关键字">
-        </label>
-      </div>
-      <div id="rulesNotice" class="notice compact-notice" role="status"></div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>分类</th>
-              <th>规则</th>
-              <th>级别</th>
-              <th>评审项</th>
-              <th>状态</th>
-              <th>依据</th>
-            </tr>
-          </thead>
-          <tbody id="rulesBody"></tbody>
-        </table>
-      </div>
-    </section>
-  </main>
+  <div id="stepToast" class="step-toast" role="status" aria-live="polite" hidden></div>
 
   <footer>
     <span>tia-review <span id="version"></span></span>

@@ -1,7 +1,23 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const state = { frameworks: [], rules: [], projectInfoSaved: false, projectInfoPath: "" };
+const state = {
+  frameworks: [],
+  rules: [],
+  projectInfoSaved: false,
+  formReady: false,
+  projectInfoPath: "",
+  step: 1,
+};
+const DRAFT_KEY = "tia-review:draft";
+const STEP_COUNT = 4;
+const STATUS_LABELS = { enabled: "已启用", draft: "草稿", review: "评审中" };
+const NUMBER_LABELS = {
+  plcNumber: "PLC 编号", opmodeCount: "OPMODE 数量",
+  countZones: "安全区数量", countStations: "工位数量", countRobots: "机器人数量",
+  countDrivers: "驱动器数量", countValveIslands: "阀岛数量", countSensors: "传感器数量",
+  countValvePieces: "阀片数量", countCylinders: "气缸数量", fdiChannels: "F-DI 通道数",
+};
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
@@ -32,16 +48,12 @@ function addOption(select, value, label) {
 
 function renderFrameworkSelects() {
   const standardSelect = byId("standardSelect");
-  const rulesStandard = byId("rulesStandard");
   standardSelect.replaceChildren();
-  rulesStandard.replaceChildren();
   for (const framework of state.frameworks) {
     addOption(standardSelect, framework.id, `${framework.label} (${framework.id})`);
-    addOption(rulesStandard, framework.id, `${framework.label} (${framework.id})`);
   }
   standardSelect.value = state.frameworks.some((item) => item.id === "sicar")
     ? "sicar" : state.frameworks[0]?.id || "";
-  rulesStandard.value = standardSelect.value;
 }
 
 function setSelectOptions(select, categories, includeAll) {
@@ -56,7 +68,12 @@ function renderFrameworkDetails() {
   const framework = selectedFramework();
   if (!framework) return;
   const notice = byId("standardNotice");
-  byId("projectWizard").hidden = framework.id !== "sicar";
+  const isSicar = framework.id === "sicar";
+  byId("projectWizard").hidden = !isSicar;
+  byId("nonSicarNote").hidden = isSicar;
+  if (isSicar) maybeShowDraft();
+  else byId("draftBanner").hidden = true;
+  byId("rulesStandardLabel").textContent = `${framework.label} (${framework.id})`;
   if (framework.id === "sicar") {
     notice.textContent =
       "当前 45 条规则基于 T1TP 现场 SICAR 标准，不是通用 PLC 规范。RF/UB profile 已验证；FE/MB/L3 仍是模板。";
@@ -79,10 +96,12 @@ function renderFrameworkDetails() {
     addOption(profiles, item.id, `${item.label} · ${stateLabel}`);
   }
   setSelectOptions(byId("checkCategory"), framework.categories, true);
+  setSelectOptions(byId("rulesCategory"), framework.categories, true);
   renderProfileConfirmation();
   byId("standardConfirmed").checked = false;
+  state.step = 1;
   invalidateProjectInfo();
-  updateCheckButton();
+  loadRules();
 }
 
 function renderProfileConfirmation() {
@@ -103,22 +122,236 @@ function updateCheckButton() {
   const confirmed = byId("standardConfirmed").checked;
   const ready = Boolean(framework && framework.rule_count > 0);
   const projectReady = framework?.id !== "sicar" || state.projectInfoSaved;
-  byId("checkButton").disabled = !(confirmed && ready && projectReady);
+  const unlocked = stepAccessible(4);
+  byId("checkButton").disabled = !(confirmed && ready && projectReady && unlocked);
   byId("checkHint").textContent = !ready
     ? "所选标准尚无可运行规则。"
-    : !projectReady ? "先完成项目信息填写、导出对账并保存确认。"
-      : confirmed ? "标准与项目信息均已确认，可以运行。" : "先确认检查标准后才能运行。";
+    : framework?.id === "sicar" && !projectReady
+      ? "先完成工程信息对账并保存确认。"
+      : !confirmed ? "先确认检查标准后才能运行。"
+        : !unlocked ? "请先完成前面的步骤。" : "标准与项目信息均已确认，可以运行。";
+}
+
+function stepDone() {
+  const framework = selectedFramework();
+  const sicar = framework?.id === "sicar";
+  const first = Boolean(framework) && byId("standardConfirmed").checked;
+  const second = sicar ? state.formReady && first : first;
+  const third = sicar ? state.projectInfoSaved && second : second;
+  return { 1: first, 2: second, 3: third, 4: false };
+}
+
+function stepAccessible(step) {
+  if (step === 1) return true;
+  return Boolean(stepDone()[step - 1]);
+}
+
+function refreshSteps() {
+  const done = stepDone();
+  for (const link of document.querySelectorAll(".step-link")) {
+    const step = Number(link.dataset.step);
+    link.classList.toggle("is-active", step === state.step);
+    link.classList.toggle("is-done", Boolean(done[step]));
+    link.classList.toggle("is-locked", !stepAccessible(step));
+    link.setAttribute("aria-current", step === state.step ? "step" : "false");
+  }
+  for (const card of document.querySelectorAll(".step-card")) {
+    const step = Number(card.dataset.step);
+    card.classList.toggle("is-active", step === state.step);
+    card.classList.toggle("is-locked", !stepAccessible(step));
+  }
+  for (const status of document.querySelectorAll("[data-status-for]")) {
+    const step = Number(status.dataset.statusFor);
+    const text = step === state.step ? "进行中"
+      : done[step] ? "已完成" : stepAccessible(step) ? "待完成" : "未解锁";
+    status.textContent = text;
+    status.className =
+      `step-status ${step === state.step ? "is-current" : done[step] ? "is-done" : ""}`;
+  }
+  const doneCount = [1, 2, 3, 4].filter((step) => done[step]).length;
+  const fill = byId("railBarFill");
+  if (fill) fill.style.width = `${Math.max(8, (doneCount / STEP_COUNT) * 100)}%`;
+  byId("stepProgress").textContent = `${Math.min(state.step, STEP_COUNT)} / ${STEP_COUNT}`;
+  byId("step1Next").disabled = !done[1];
+  byId("step2Next").disabled = !stepAccessible(2);
+  byId("step3Next").disabled = !done[3];
+  byId("saveProjectInfoButton").disabled = !byId("projectInfoConfirmed").checked;
+  updateReconcileSummary();
+  updateCheckButton();
+}
+
+function setStep(step) {
+  if (!stepAccessible(step)) {
+    showToast(`请先完成第 ${step - 1} 步`);
+    return;
+  }
+  state.step = step;
+  refreshSteps();
+  const card = document.querySelector(`.step-card[data-step="${step}"]`);
+  if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
+}
+
+let toastTimer = 0;
+function showToast(message) {
+  const toast = byId("stepToast");
+  toast.textContent = message;
+  toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { toast.hidden = true; }, 2600);
 }
 
 function invalidateProjectInfo() {
   state.projectInfoSaved = false;
+  state.formReady = false;
+  byId("projectInfoConfirmed").checked = false;
   byId("projectInfoStatus").textContent = "未确认";
   byId("projectInfoStatus").className = "status-pill";
-  updateCheckButton();
+  refreshSteps();
+  scheduleDraftSave();
+}
+
+function updateReconcileSummary() {
+  const box = byId("reconcileSummary");
+  if (!box) return;
+  let info;
+  try {
+    info = collectProjectInfo();
+  } catch {
+    info = null;
+  }
+  if (!info) {
+    box.textContent = "工程信息尚未填写完整。";
+    return;
+  }
+  const counts = info.counts;
+  const rows = [
+    ["PLC / 编号", `${info.plc.name || "—"} / ${info.plc.number ?? "—"}`],
+    ["TIA 版本", info.plc.tia_version || "—"],
+    ["导出目录", byId("exportDir").value.trim() || "—"],
+    ["安全区 / 工位", `${counts.zones ?? 0} / ${counts.stations ?? 0}`],
+    ["机器人 / 驱动器", `${counts.robots ?? 0} / ${counts.drivers ?? 0}`],
+    ["阀岛 / 阀片", `${counts.valve_islands ?? 0} / ${counts.valve_pieces ?? 0}`],
+    ["传感器 / 气缸", `${counts.sensors ?? 0} / ${counts.cylinders ?? 0}`],
+  ];
+  box.replaceChildren();
+  const list = document.createElement("dl");
+  for (const [label, value] of rows) {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const detail = document.createElement("dd");
+    detail.textContent = value;
+    list.append(term, detail);
+  }
+  box.append(list);
+}
+
+function validateStep2() {
+  if (!byId("exportDir").value.trim()) return "请在第 1 步填写 SimaticML 导出目录。";
+  if (!byId("plcName").value.trim()) return "请填写 PLC / 工程名称。";
+  if (!byId("plcNumber").value.trim()) return "请填写 PLC 编号。";
+  for (const [id, label] of Object.entries(NUMBER_LABELS)) {
+    const input = byId(id);
+    if (!input) continue;
+    const raw = input.value.trim();
+    const valid = raw === "" || Number.isFinite(Number(raw));
+    input.setAttribute("aria-invalid", valid ? "false" : "true");
+    if (!valid) return `${label}不是有效数字。`;
+  }
+  try {
+    collectProjectInfo();
+  } catch (error) {
+    return error.message;
+  }
+  return "";
+}
+
+function setupSubtabs() {
+  for (const button of document.querySelectorAll(".subtab")) {
+    button.addEventListener("click", () => {
+      for (const item of document.querySelectorAll(".subtab")) {
+        item.classList.toggle("is-active", item === button);
+      }
+      for (const panel of document.querySelectorAll(".subtab-panel")) {
+        panel.classList.toggle("is-active", panel.dataset.subpanel === button.dataset.subtab);
+      }
+    });
+  }
+}
+
+let draftTimer = 0;
+function hasDraftContent(info) {
+  if (!info?.plc) return false;
+  return Boolean(
+    info.plc.name || info.plc.number
+    || info.devices?.length || info.zones?.length
+    || info.stations?.length || info.io_points?.length,
+  );
+}
+
+function saveDraft() {
+  let info;
+  try {
+    info = collectProjectInfo();
+  } catch {
+    return;
+  }
+  try {
+    if (!hasDraftContent(info)) return;
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      path: byId("projectInfoPath").value,
+      info,
+    }));
+  } catch {
+    /* 本地存储不可用时忽略草稿 */
+  }
+}
+
+function scheduleDraftSave() {
+  window.clearTimeout(draftTimer);
+  draftTimer = window.setTimeout(saveDraft, 800);
+}
+
+function readDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* 忽略 */
+  }
+}
+
+function maybeShowDraft() {
+  const draft = readDraft();
+  byId("draftBanner").hidden = !draft?.info || !hasDraftContent(draft.info);
+}
+
+function restoreDraft() {
+  const draft = readDraft();
+  if (!draft?.info) return;
+  fillProjectInfo(draft.info);
+  byId("draftBanner").hidden = true;
+  showToast("已恢复上次草稿，请核对后重新确认并保存。");
+}
+
+function discardDraft() {
+  clearDraft();
+  byId("draftBanner").hidden = true;
 }
 
 function numberValue(value) {
-  return value.trim() === "" ? null : Number(value);
+  const text = value.trim();
+  if (text === "") return null;
+  const parsed = Number(text);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function splitValues(value) {
@@ -481,14 +714,16 @@ function showProjectInfoFindings(findings, title) {
 }
 
 async function saveProjectInfo() {
-  invalidateProjectInfo();
+  const confirmed = byId("projectInfoConfirmed").checked;
+  state.projectInfoSaved = false;
+  state.formReady = true;
   byId("projectInfoStatus").textContent = "正在校验";
   try {
     const result = await requestJson("/api/project-info/save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        project_confirmed: byId("projectInfoConfirmed").checked,
+        project_confirmed: confirmed,
         project_info: collectProjectInfo(),
         export_dir: byId("exportDir").value,
         path: byId("projectInfoPath").value,
@@ -503,13 +738,15 @@ async function saveProjectInfo() {
       result.findings,
       `已保存：${result.path}\n历史版本：${result.history_path}\nPLC 信息版本：${result.revision}`,
     );
-    updateCheckButton();
+    clearDraft();
+    refreshSteps();
+    showToast("项目信息已保存，可进入下一步。");
   } catch (error) {
     state.projectInfoSaved = false;
     byId("projectInfoStatus").textContent = "未通过";
     byId("projectInfoStatus").className = "status-pill invalid";
     byId("projectInfoOutput").textContent = error.message;
-    updateCheckButton();
+    refreshSteps();
   }
 }
 
@@ -690,6 +927,11 @@ async function runParseReport() {
 async function runCheck() {
   const framework = selectedFramework();
   if (!framework || !byId("standardConfirmed").checked) return;
+  if (framework.id === "sicar" && !state.projectInfoSaved) {
+    setResult("静态规则检查", "未就绪", "请先在步骤 3 完成工程信息对账并保存确认。");
+    byId("resultStatus").className = "status-pill invalid";
+    return;
+  }
   setBusy(true);
   setResult("静态规则检查", "处理中", "正在运行所选标准的规则…");
   try {
@@ -747,8 +989,8 @@ function renderRules() {
       rule.category,
       rule.title,
       rule.level,
-      rule.checkpoints.join(" / "),
-      rule.status,
+      rule.checkpoints.map((item) => `#${item}`).join(" / "),
+      STATUS_LABELS[rule.status] || rule.status,
       rule.basis,
     ];
     for (let index = 0; index < values.length; index += 1) {
@@ -767,7 +1009,8 @@ function renderRules() {
 }
 
 async function loadRules() {
-  const standard = byId("rulesStandard").value;
+  const standard = byId("standardSelect").value;
+  if (!standard) return;
   const category = byId("rulesCategory").value;
   const params = new URLSearchParams({ standard });
   if (category) params.set("category", category);
@@ -787,47 +1030,87 @@ async function loadRules() {
 }
 
 function updateRuleCategories() {
-  const framework = state.frameworks.find((item) => item.id === byId("rulesStandard").value);
+  const framework = selectedFramework();
   setSelectOptions(byId("rulesCategory"), framework?.categories || [], true);
   loadRules();
 }
 
-function setupTabs() {
-  for (const tab of document.querySelectorAll(".tab")) {
-    tab.addEventListener("click", () => {
-      for (const item of document.querySelectorAll(".tab")) {
-        item.classList.toggle("active", item === tab);
-      }
-      for (const panel of document.querySelectorAll(".panel")) {
-        panel.classList.toggle("active", panel.id === `panel-${tab.dataset.tab}`);
-      }
-    });
+function setDrawer(open) {
+  const drawer = byId("rulesDrawer");
+  const backdrop = byId("drawerBackdrop");
+  const trigger = byId("openRulesButton");
+  if (open) {
+    drawer.hidden = false;
+    backdrop.hidden = false;
+    drawer.setAttribute("aria-hidden", "false");
+    trigger.setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => drawer.classList.add("is-open"));
+    updateRuleCategories();
+    window.setTimeout(() => byId("rulesSearch").focus(), 80);
+  } else {
+    if (drawer.contains(document.activeElement)) trigger.focus();
+    drawer.classList.remove("is-open");
+    drawer.setAttribute("aria-hidden", "true");
+    trigger.setAttribute("aria-expanded", "false");
+    window.setTimeout(() => {
+      drawer.hidden = true;
+      backdrop.hidden = true;
+    }, 220);
   }
 }
 
 async function initialize() {
-  setupTabs();
   byId("version").textContent = "· local";
   try {
     const data = await requestJson("/api/frameworks");
     state.frameworks = data.frameworks;
     renderFrameworkSelects();
     renderFrameworkDetails();
-    updateRuleCategories();
-    byId("rulesStandard").addEventListener("change", updateRuleCategories);
+    setupSubtabs();
+
     byId("rulesCategory").addEventListener("change", loadRules);
     byId("rulesSearch").addEventListener("input", renderRules);
-    byId("standardSelect").addEventListener("change", () => {
-      renderFrameworkDetails();
-      updateRuleCategories();
+    byId("openRulesButton").addEventListener("click", () => setDrawer(true));
+    byId("closeRulesButton").addEventListener("click", () => setDrawer(false));
+    byId("drawerBackdrop").addEventListener("click", () => setDrawer(false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !byId("rulesDrawer").hidden) setDrawer(false);
     });
+
+    byId("standardSelect").addEventListener("change", () => renderFrameworkDetails());
     byId("profileSelect").addEventListener("change", () => {
       renderProfileConfirmation();
       byId("standardConfirmed").checked = false;
       invalidateProjectInfo();
-      updateCheckButton();
     });
-    byId("standardConfirmed").addEventListener("change", updateCheckButton);
+    byId("standardConfirmed").addEventListener("change", refreshSteps);
+
+    for (const link of document.querySelectorAll(".step-link")) {
+      link.addEventListener("click", () => setStep(Number(link.dataset.step)));
+    }
+    byId("step1Next").addEventListener("click", () => setStep(2));
+    byId("step2Prev").addEventListener("click", () => setStep(1));
+    byId("step2Next").addEventListener("click", () => {
+      const error = validateStep2();
+      const message = byId("step2Message");
+      if (error) {
+        message.textContent = error;
+        message.hidden = false;
+        return;
+      }
+      message.hidden = true;
+      state.formReady = true;
+      refreshSteps();
+      setStep(3);
+    });
+    byId("step3Prev").addEventListener("click", () => setStep(2));
+    byId("step3Next").addEventListener("click", () => setStep(4));
+    byId("step4Prev").addEventListener("click", () => setStep(3));
+
+    byId("projectInfoConfirmed").addEventListener("change", refreshSteps);
+    byId("restoreDraftButton").addEventListener("click", restoreDraft);
+    byId("discardDraftButton").addEventListener("click", discardDraft);
+
     byId("saveProjectInfoButton").addEventListener("click", saveProjectInfo);
     byId("loadProjectInfoButton").addEventListener("click", loadProjectInfo);
     byId("downloadTemplateButton").addEventListener("click", downloadTemplate);
@@ -850,13 +1133,16 @@ async function initialize() {
       "#exportDir, #projectInfoPath, #engineerName, #plcName, #plcNumber, #tiaVersion, " +
       "#opmodeCount, #opmodePanels, #countZones, #countStations, #countRobots, " +
       "#countDrivers, #countValveIslands, #countSensors, #countValvePieces, #countCylinders, " +
-      "#reservedSlideDoor, #reservedRobotOutputs, #fdiType, #fdiChannels, #projectInfoConfirmed"
+      "#reservedSlideDoor, #reservedRobotOutputs, #fdiType, #fdiChannels"
     )) {
       input.addEventListener("input", invalidateProjectInfo);
       input.addEventListener("change", invalidateProjectInfo);
     }
     byId("parseButton").addEventListener("click", runParseReport);
     byId("checkButton").addEventListener("click", runCheck);
+
+    maybeShowDraft();
+    refreshSteps();
   } catch (error) {
     setResult("前端初始化失败", "失败", error.message);
     byId("resultStatus").className = "status-pill error";
