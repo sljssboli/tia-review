@@ -39,6 +39,17 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\build\build_exe.ps
 
 `model`、`rpt`、`检查结果`、`projects` 等相对路径以 exe 所在目录为基准。
 
+## 发布
+
+推送 `v*` 标签，或在 Actions 里手动运行 `release` 工作流并填写标签，即可在
+GitHub Release 中自动生成 `tia-review.exe` 与 `tia-review.exe.sha256`。
+工作流会先跑全量测试，再打包发布。
+
+```powershell
+git tag v0.2.0
+git push origin v0.2.0
+```
+
 ## 说明
 
 - 构建产物和构建环境已在 `.gitignore` 中排除，不提交进仓库。

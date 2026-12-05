@@ -1,12 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller 打包配置：单文件 exe，内置前端与标准参数。"""
 
+import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parents[1]
 SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
 IMPL_DIR = SRC / "tia_review" / "rules" / "impl"
 
 # 规则是运行时按目录自动发现的，PyInstaller 静态分析看不到，需显式收集。
