@@ -9,6 +9,7 @@ __pycache__/
 /tools/csharp/bin/
 /tools/build/.venv/
 /build/
-/dist/
+/dist/*
+!/dist/tia-review.exe
 /导出-*/
 .gh_token
