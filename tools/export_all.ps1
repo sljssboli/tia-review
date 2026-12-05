@@ -47,7 +47,32 @@ $compileStates = New-Object System.Collections.Generic.List[object]
 $compileMessages = New-Object System.Collections.Generic.List[object]
 $script:compileMessageCount = 0
 $startedAt = Get-Date
+$script:progressPath = Join-Path $Out '.export-progress.json'
+$script:progressDone = 0
+$script:progressTotal = 0
+$script:progressPhase = 'init'
+$script:progressLastWrite = Get-Date '2000-01-01'
 function L([string]$s) { $log.Add([string]$s); Write-Output ([string]$s) }
+
+# 前端进度条：把 done/total 周期性写入 $Out\.export-progress.json（最多每 250ms 一次）
+function Write-ProgressFile([string]$phase, [string]$current, [switch]$Force) {
+    $now = Get-Date
+    if (-not $Force -and (($now - $script:progressLastWrite).TotalMilliseconds -lt 250)) { return }
+    $script:progressLastWrite = $now
+    $total = [int]$script:progressTotal
+    $done = [int]$script:progressDone
+    if ($total -gt 0 -and $done -gt $total) { $done = $total }
+    $percent = 0.0
+    if ($phase -eq 'finished') { $percent = 100.0 }
+    elseif ($total -gt 0) { $percent = [math]::Round(100.0 * $done / $total, 1) }
+    $obj = [ordered]@{
+        phase = $phase; done = $done; total = $total; percent = $percent
+        current = $current
+        elapsed_seconds = [math]::Round(((Get-Date) - $startedAt).TotalSeconds, 1)
+        updated = (Get-Date).ToString('s')
+    }
+    try { $obj | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $script:progressPath -Encoding UTF8 } catch { }
+}
 
 function SafeName([string]$n) {
     if ([string]::IsNullOrWhiteSpace($n)) { return '_' }
@@ -78,6 +103,8 @@ function Add-Row($kind, $plc, $group, $name, $lang, $file, $bytes, $err) {
         Kind = $kind; Plc = $plc; Group = $group; Name = $name; Language = $lang
         File = $file; Bytes = $bytes; Error = $err
     })
+    $script:progressDone++
+    Write-ProgressFile $script:progressPhase ([string]$kind + ': ' + [string]$name)
 }
 
 # 按全名在已加载程序集里找 Type（不用 [Type] 字面量：部分类型加载失败时字面量会抛错）
@@ -144,6 +171,29 @@ function Test-IsDataBlock($block) {
         if ($cur.Name -eq 'DataBlock') { return $true }
     }
     return $false
+}
+
+# ---- 计数（只枚举，用于进度条；不导出）----
+function Count-Blocks($group) {
+    $n = @($group.Blocks).Count
+    foreach ($g in @($group.Groups)) { $n += [int](Count-Blocks $g) }
+    return $n
+}
+function Count-Types($group) {
+    $n = @($group.Types).Count
+    foreach ($g in @($group.Groups)) { $n += [int](Count-Types $g) }
+    return $n
+}
+function Count-TagTables($group) {
+    $n = @($group.TagTables).Count
+    foreach ($g in @($group.Groups)) { $n += [int](Count-TagTables $g) }
+    return $n
+}
+function Count-DataBlocks($group) {
+    $n = 0
+    foreach ($b in @($group.Blocks)) { if (Test-IsDataBlock $b) { $n++ } }
+    foreach ($g in @($group.Groups)) { $n += [int](Count-DataBlocks $g) }
+    return $n
 }
 
 # 编译单个对象（PLC 或块组）：只记日志，不返回值（避免 PowerShell 返回数组的歧义）
@@ -340,6 +390,7 @@ try {
     L ('Path   : ' + $proj.Path.FullName)
 
     # ---- 1) 块 / UDT / 变量表（先做，最关键）----
+    $plcTargets = New-Object System.Collections.Generic.List[object]
     foreach ($dev in @($proj.Devices)) {
         $softwares = New-Object System.Collections.Generic.List[object]
         $seen = @{}
@@ -350,23 +401,47 @@ try {
         foreach ($sw in $softwares) {
             if ($sw.GetType().FullName -ne 'Siemens.Engineering.SW.PlcSoftware') { continue }
             if ($Plc -and $sw.Name -notlike $Plc) { L ('skip PLC: ' + $sw.Name); continue }
-            $summary.plcs += $sw.Name
-            if ($Compile) {
-                if ($ownTia) {
-                    L ('COMPILE: 开始（内存态，不保存） ' + $sw.Name)
-                    Compile-Plc $sw $sw.Name
-                } else {
-                    L 'WARN: -Compile 只在 -Project 自建实例下生效，已忽略（附着模式不改工程）'
-                }
-            }
-            if ($NoBlocks) { continue }
-            $plcRoot = Join-Path $Out (SafeName $sw.Name)
-            $null = New-Item -ItemType Directory -Path $plcRoot -Force
-            L ('PLC: ' + $sw.Name)
-            Parse-Blocks    $sw.BlockGroup     '' $plcRoot $sw.Name
-            Parse-Types     $sw.TypeGroup      '' $plcRoot $sw.Name
-            Parse-TagTables $sw.TagTableGroup  '' $plcRoot $sw.Name
+            $plcTargets.Add($sw)
         }
+    }
+
+    # 先统计将导出的对象数，供前端百分比进度使用（只枚举，不导出）
+    $script:progressTotal = 0
+    foreach ($sw in $plcTargets) {
+        if (-not $NoBlocks) {
+            $script:progressTotal += [int](Count-Blocks $sw.BlockGroup)
+            $script:progressTotal += [int](Count-Types $sw.TypeGroup)
+            $script:progressTotal += [int](Count-TagTables $sw.TagTableGroup)
+            if ($WithDbSnapshot) {
+                $script:progressTotal += [int](Count-DataBlocks $sw.BlockGroup)
+            }
+        }
+    }
+    if ($WithAml) { $script:progressTotal += @($proj.Devices).Count }
+    $script:progressPhase = 'export'
+    Write-ProgressFile 'export' '准备导出' -Force
+    L ('进度: 预计对象 ' + $script:progressTotal + ' 个')
+
+    foreach ($sw in $plcTargets) {
+        $summary.plcs += $sw.Name
+        if ($Compile) {
+            if ($ownTia) {
+                L ('COMPILE: 开始（内存态，不保存） ' + $sw.Name)
+                $script:progressPhase = 'compile'
+                Write-ProgressFile 'compile' ('编译 ' + $sw.Name) -Force
+                Compile-Plc $sw $sw.Name
+                $script:progressPhase = 'export'
+            } else {
+                L 'WARN: -Compile 只在 -Project 自建实例下生效，已忽略（附着模式不改工程）'
+            }
+        }
+        if ($NoBlocks) { continue }
+        $plcRoot = Join-Path $Out (SafeName $sw.Name)
+        $null = New-Item -ItemType Directory -Path $plcRoot -Force
+        L ('PLC: ' + $sw.Name)
+        Parse-Blocks    $sw.BlockGroup     '' $plcRoot $sw.Name
+        Parse-Types     $sw.TypeGroup      '' $plcRoot $sw.Name
+        Parse-TagTables $sw.TagTableGroup  '' $plcRoot $sw.Name
     }
 
     # ---- 2) AML（最后做，且默认关闭：会遍历全部设备，遇 HMI 失败并可能拖崩实例）----
@@ -374,6 +449,8 @@ try {
         $amlDir = Join-Path $Out 'AML'
         $null = New-Item -ItemType Directory -Path $amlDir -Force
         L 'AML: 开始（设备级，跳过 HMI/驱动/交换机）'
+        $script:progressPhase = 'aml'
+        Write-ProgressFile 'aml' 'AML 设备导出' -Force
         Export-AmlPerDevice $proj $amlDir ''
         $summary.aml = 'attempted'
     }
@@ -383,6 +460,9 @@ try {
 } finally {
     try { if ($null -ne $tia) { $tia.Dispose() } } catch { }
 }
+
+$script:progressPhase = 'finished'
+Write-ProgressFile 'finished' '导出结束' -Force
 
 # --------------------------------------------------------------------------
 $rows | Sort-Object Kind, Plc, Group, Name | Export-Csv -LiteralPath (Join-Path $Out 'index.csv') -NoTypeInformation -Encoding UTF8

@@ -262,6 +262,87 @@ a { color: inherit; }
   line-height: 1.6;
 }
 .notice strong { color: #5e4410; }
+.tia-export {
+  margin-top: 16px;
+  padding: 12px 15px;
+  border: 1px solid #d6e3ee;
+  border-radius: 12px;
+  background: #f7fafc;
+}
+.tia-export > summary {
+  cursor: pointer;
+  color: #27465e;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.tia-export-body { margin-top: 12px; }
+.tia-export .notice { margin-top: 12px; }
+.tia-export-log {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid #dbe5ee;
+  border-radius: 10px;
+  background: #101c26;
+  color: #d7e6f2;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.tia-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.tia-progress-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: #e1e9f0;
+  overflow: hidden;
+}
+.tia-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #3b8dc3, #27a17a);
+  transition: width .3s ease;
+}
+.tia-progress.indeterminate .tia-progress-fill {
+  width: 35% !important;
+  animation: tia-indeterminate 1.2s infinite linear;
+}
+@keyframes tia-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.tia-progress-text {
+  min-width: 96px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.tia-advanced {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed #d6e3ee;
+  border-radius: 10px;
+}
+.tia-advanced > summary {
+  cursor: pointer;
+  color: #537087;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tool-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.tool-row .field { flex: 1; min-width: 240px; }
+.tool-card .result-card { margin-top: 18px; }
+.tool-card .report-preview { max-height: 360px; overflow: auto; }
 .compact-notice { margin: 0 0 12px; }
 .form-message { margin: 12px 0 0; padding: 11px 14px; border: 1px solid #f0c9c5; border-radius: 10px; color: #9a3e3a; background: #fbeae8; font-size: 12px; }
 .draft-banner {

@@ -88,6 +88,63 @@
             </label>
           </div>
 
+          <details class="tia-export" id="tiaExportPanel">
+            <summary>没有导出目录？关联博途工程并执行只读 SimaticML 导出</summary>
+            <div class="tia-export-body">
+              <div class="field-grid">
+                <label class="field">
+                  <span>导出模式</span>
+                  <select id="tiaMode">
+                    <option value="headless">无界面直开工程文件</option>
+                    <option value="attach">附着已打开的博途实例</option>
+                  </select>
+                </label>
+                <label class="field" id="tiaLikeField" hidden>
+                  <span>项目名匹配（附着模式）</span>
+                  <input id="tiaProjectLike" type="text" placeholder="例如 *PLC19*" autocomplete="off">
+                </label>
+                <label class="field span-2" id="tiaProjectField">
+                  <span>博途工程文件</span>
+                  <input id="tiaProjectPath" type="text" placeholder="例如：D:\项目\RF-PLC19.ap19" autocomplete="off">
+                </label>
+                <label class="field">
+                  <span>Openness 版本</span>
+                  <select id="tiaDllSelect"></select>
+                </label>
+                <label class="field">
+                  <span>PLC 名称过滤（可选）</span>
+                  <input id="tiaPlc" type="text" placeholder="例如 *PLC19*" autocomplete="off">
+                </label>
+                <label class="field span-2">
+                  <span>导出输出目录</span>
+                  <input id="tiaOutDir" type="text" placeholder="留空则使用上方导出目录，例如 C:\tx\run1" autocomplete="off">
+                </label>
+              </div>
+              <details class="tia-advanced">
+                <summary>高级导出选项（脚本开关）</summary>
+                <label class="toggle-row"><input id="tiaDbSnapshot" type="checkbox"><span>导出 DB 快照（-WithDbSnapshot）</span></label>
+                <label class="toggle-row"><input id="tiaAml" type="checkbox"><span>导出 AML 设备清单（-WithAml，可能拖崩博途实例，慎用）</span></label>
+                <label class="toggle-row"><input id="tiaCompile" type="checkbox"><span>编译（-Compile，不保存；需 F-CPU 修改权限，含安全程序时通常失败）</span></label>
+                <label class="toggle-row" id="tiaCompileAuthRow" hidden><input id="tiaCompileAuthorized" type="checkbox"><span>我授权在自建无界面实例中执行编译，并确认永不保存</span></label>
+              </details>
+              <p id="tiaEnvNotice" class="notice" role="status"></p>
+              <label class="confirm-row">
+                <input id="tiaReadonlyConfirmed" type="checkbox">
+                <span>我确认只执行只读导出：不编译、不保存、不下载、不导入，导出结束即释放博途实例。</span>
+              </label>
+              <div class="step-actions">
+                <span id="tiaExportHint" class="step-hint">导出可能需要数分钟（大工程更久），期间请勿关闭本页；工程需已在博途中编译并保存。</span>
+                <span id="tiaExportStatus" class="status-pill">未开始</span>
+                <button id="tiaExportButton" class="button primary small-button" type="button">开始导出</button>
+              </div>
+              <div id="tiaProgressWrap" class="tia-progress" hidden>
+                <div class="tia-progress-track"><span id="tiaProgressFill" class="tia-progress-fill"></span></div>
+                <span id="tiaProgressText" class="tia-progress-text">0%</span>
+              </div>
+              <pre id="tiaExportLog" class="tia-export-log" hidden></pre>
+            </div>
+          </details>
+
           <div id="standardNotice" class="notice" role="status"></div>
           <label class="confirm-row">
             <input id="standardConfirmed" type="checkbox">
@@ -369,7 +426,7 @@
         </header>
         <div class="step-card-body">
           <details class="run-settings" open>
-            <summary>运行参数<small>模型 / 报告目录与规则分类</small></summary>
+            <summary>运行参数<small>模型 / 报告目录与规则筛选</small></summary>
             <div class="field-grid run-grid">
               <label class="field">
                 <span>模型输出目录</span>
@@ -380,12 +437,37 @@
                 <input id="coverageDir" type="text" value="rpt" autocomplete="off">
               </label>
               <label class="field">
+                <span>覆盖率基线（可选）</span>
+                <input id="coverageGolden" type="text" placeholder="report --golden，可留空" autocomplete="off">
+              </label>
+              <label class="field">
                 <span>检查报告目录</span>
                 <input id="checkDir" type="text" value="检查结果" autocomplete="off">
               </label>
               <label class="field">
                 <span>规则分类（可选）</span>
                 <select id="checkCategory"></select>
+              </label>
+              <label class="field">
+                <span>排除分类（可选）</span>
+                <select id="checkExcludeCategory"></select>
+              </label>
+              <label class="field">
+                <span>规则 ID（--only，可选）</span>
+                <input id="checkOnly" type="text" placeholder="例如 R01" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>规则状态（可选）</span>
+                <select id="checkStatus">
+                  <option value="">默认 enabled</option>
+                  <option value="enabled">enabled</option>
+                  <option value="review">review</option>
+                  <option value="draft">draft</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>作者（可选）</span>
+                <input id="checkAuthor" type="text" placeholder="按作者过滤" autocomplete="off">
               </label>
             </div>
           </details>
@@ -413,6 +495,123 @@
           </div>
         </div>
       </section>
+
+      <section class="step-card tool-card" id="toolCard">
+        <header class="step-card-head">
+          <span class="step-num">工具</span>
+          <div class="step-card-title">
+            <h2>工具与维护</h2>
+            <p>对应后端 CLI 的全部维护能力：版本自检、基线校验、规则清单与规则脚手架。</p>
+          </div>
+        </header>
+        <div class="step-card-body">
+          <details class="run-settings">
+            <summary>导出完整性自检<small>version-check</small></summary>
+            <div class="tool-row">
+              <label class="field">
+                <span>导出目录</span>
+                <input id="versionCheckDir" type="text" placeholder="留空使用上方 SimaticML 导出目录" autocomplete="off">
+              </label>
+              <button id="versionCheckButton" class="button secondary small-button" type="button">运行自检</button>
+            </div>
+          </details>
+
+          <details class="run-settings">
+            <summary>解析基线校验<small>verify</small></summary>
+            <div class="field-grid">
+              <label class="field">
+                <span>模型目录</span>
+                <input id="verifyModelDir" type="text" value="model" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>基线 JSON</span>
+                <input id="verifyGolden" type="text" value="goldens/parse_baseline.json" autocomplete="off">
+              </label>
+            </div>
+            <button id="verifyButton" class="button secondary small-button" type="button">运行基线校验</button>
+          </details>
+
+          <details class="run-settings">
+            <summary>规则清单与 Markdown<small>rules --md</small></summary>
+            <div class="field-grid">
+              <label class="field">
+                <span>规则状态</span>
+                <select id="rulesMdStatus">
+                  <option value="">默认 enabled</option>
+                  <option value="enabled">enabled</option>
+                  <option value="review">review</option>
+                  <option value="draft">draft</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>分类（可选）</span>
+                <select id="rulesMdCategory"></select>
+              </label>
+              <label class="field">
+                <span>排除分类（可选）</span>
+                <select id="rulesMdExclude"></select>
+              </label>
+              <label class="field">
+                <span>规则 ID（可选）</span>
+                <input id="rulesMdOnly" type="text" placeholder="例如 R01" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>作者（可选）</span>
+                <input id="rulesMdAuthor" type="text" autocomplete="off">
+              </label>
+              <label class="field">
+                <span>输出文件</span>
+                <input id="rulesMdOut" type="text" value="rules.md" autocomplete="off">
+              </label>
+            </div>
+            <button id="rulesMdButton" class="button secondary small-button" type="button">生成 rules.md</button>
+            <pre id="rulesMdOutput" class="report-preview" hidden></pre>
+          </details>
+
+          <details class="run-settings">
+            <summary>新建规则脚手架<small>newrule</small></summary>
+            <div class="field-grid">
+              <label class="field"><span>规则 ID</span><input id="newRuleId" type="text" placeholder="例如 R18" autocomplete="off"></label>
+              <label class="field"><span>标题</span><input id="newRuleTitle" type="text" autocomplete="off"></label>
+              <label class="field"><span>作者</span><input id="newRuleAuthor" type="text" autocomplete="off"></label>
+              <label class="field"><span>分类</span><select id="newRuleCategory"></select></label>
+              <label class="field"><span>评审项（空格/逗号分隔）</span><input id="newRuleCheckpoints" type="text" placeholder="例如 18 26" autocomplete="off"></label>
+              <label class="field"><span>级别</span>
+                <select id="newRuleLevel">
+                  <option value="warn">warn</option>
+                  <option value="error">error</option>
+                  <option value="info">info</option>
+                </select>
+              </label>
+              <label class="field"><span>依据</span><input id="newRuleBasis" type="text" placeholder="标准条款 / 教材页" autocomplete="off"></label>
+              <label class="field"><span>初始状态</span>
+                <select id="newRuleStatus">
+                  <option value="draft">draft</option>
+                  <option value="review">review</option>
+                  <option value="enabled">enabled</option>
+                </select>
+              </label>
+              <label class="field"><span>文件名关键词（可选）</span><input id="newRuleSlug" type="text" autocomplete="off"></label>
+            </div>
+            <label class="confirm-row">
+              <input id="newRuleConfirmed" type="checkbox">
+              <span>我确认在仓库中生成规则、测试与 fixture 文件（写操作）。</span>
+            </label>
+            <button id="newRuleButton" class="button primary small-button" type="button">生成 3 个文件</button>
+          </details>
+
+          <section class="result-card">
+            <div class="result-heading">
+              <div>
+                <p class="eyebrow">TOOL</p>
+                <h3 id="toolResultTitle">等待操作</h3>
+              </div>
+              <span id="toolResultStatus" class="status-pill" aria-live="polite">就绪</span>
+            </div>
+            <pre id="toolResultOutput" class="report-preview">选择工具后，运行信息与输出会显示在这里。</pre>
+          </section>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -430,6 +629,23 @@
       <label class="field">
         <span>检查分类</span>
         <select id="rulesCategory"></select>
+      </label>
+      <label class="field">
+        <span>规则状态</span>
+        <select id="rulesStatus">
+          <option value="enabled">enabled</option>
+          <option value="all">全部状态</option>
+          <option value="review">review</option>
+          <option value="draft">draft</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>作者（可选）</span>
+        <input id="rulesAuthor" type="text" placeholder="按作者过滤" autocomplete="off">
+      </label>
+      <label class="field">
+        <span>规则 ID（可选）</span>
+        <input id="rulesOnly" type="text" placeholder="例如 R01" autocomplete="off">
       </label>
       <label class="field">
         <span>搜索规则</span>

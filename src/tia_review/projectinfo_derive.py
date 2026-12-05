@@ -34,6 +34,16 @@ DEFAULT_COLLISION_PIN = r"(?i)Collision_Zon(\d+)_IN"
 DEFAULT_SENSOR_FB = r"(?i)^LSicar_PartPresent"
 DEFAULT_VALVE_FB = r"(?i)valve"
 DEFAULT_VALVE_GROUP = "Valve"
+PLC_NUMBER_RX = re.compile(r"PLC\s*(\d+)", re.I)
+TIA_DLL_RX = re.compile(r"Portal V(\d+)", re.I)
+VU_KEY_RX = re.compile(r"RF(\d{3}).*?VU(\d{2})", re.I)
+
+
+def _vu_key(text: str) -> str:
+    """提取 工位+VU 编号（如 RF010 + VU01 -> '010|01'），用于阀岛与子设备匹配。"""
+    compact = re.sub(r"[^A-Za-z0-9]", "", _normalize_robot_ids(text or ""))
+    match = VU_KEY_RX.search(compact)
+    return f"{match.group(1)}|{match.group(2)}" if match else ""
 
 
 def _text(value: object) -> str:
@@ -194,7 +204,15 @@ def derive(
             plcs = [plcs]
         if isinstance(plcs, list) and plcs:
             info["plc"]["name"] = _text(plcs[0])
-        info["plc"]["tia_version"] = _text(manifest.get("tia_version"))
+        tia_version = _text(manifest.get("tia_version"))
+        if not tia_version:
+            match = TIA_DLL_RX.search(_text(manifest.get("dll")))
+            if match:
+                tia_version = f"V{match.group(1)}"
+        info["plc"]["tia_version"] = tia_version
+    number_match = PLC_NUMBER_RX.search(info["plc"]["name"])
+    if number_match:
+        info["plc"]["number"] = int(number_match.group(1))
     if not info["plc"]["name"]:
         gaps.append("未能从 manifest.json 读取 PLC 名称，请手工填写")
     if not info["plc"]["tia_version"]:
@@ -334,7 +352,8 @@ def derive(
                 sensor_id = f"{block_name}_S{block_local[key]}"
             station = station_of(block_name) or station_of(sensor_id)
             parent = match_parent(f"{block_name} {sensor_id}", station)
-            add_device(sensor_id, "sensor", station=station, parent=parent)
+            add_device(sensor_id, "sensor", station=station, parent=parent,
+                       block=block_name)
         elif valve_rx.search(callee):
             piece_count += 1
             piece_id = _text(_attr(call, "instance_db", "")) or _first_pin(
@@ -345,7 +364,8 @@ def derive(
                 piece_id = f"{block_name}_V{block_local[key]}"
             station = station_of(block_name) or station_of(piece_id)
             parent = match_parent(f"{block_name} {piece_id}", station)
-            add_device(piece_id, "valve_piece", station=station, parent=parent)
+            add_device(piece_id, "valve_piece", station=station, parent=parent,
+                       block=block_name)
     if sensor_count:
         notes.append(f"从传感器 FB 调用识别传感器 {sensor_count} 个")
     else:
@@ -380,34 +400,114 @@ def derive(
     elif driver_families:
         gaps.append("未识别到配置的 07B/61B 驱动器调用，如有变频器请手工登记")
 
-    parent_unknown: list[str] = []
-    zone_unknown: list[str] = []
+    # ---- 父设备：优先按 工位+VU 编号 匹配阀岛；无法唯一匹配时按工位回退 ----
+    islands_by_key: dict[str, list[str]] = collections.defaultdict(list)
+    islands_by_station: dict[str, list[str]] = collections.defaultdict(list)
+    for island_id, island in devices.items():
+        if island["type"] != "valve_island":
+            continue
+        key = _vu_key(island_id)
+        if key:
+            islands_by_key[key].append(island_id)
+        islands_by_station[island.get("station", "")].append(island_id)
+    for ids in islands_by_station.values():
+        ids.sort()
+
+    parent_by_key = 0
+    parent_by_station = 0
     for device_id, device in devices.items():
+        if device["type"] not in ("sensor", "valve_piece") or device.get("parent"):
+            continue
+        key = _vu_key(device_id)
+        candidates = [
+            island for island in islands_by_key.get(key, [])
+            if devices[island].get("station") == device.get("station")
+        ]
+        if len(candidates) == 1:
+            device["parent"] = candidates[0]
+            parent_by_key += 1
+            continue
+        station_islands = islands_by_station.get(device.get("station", ""), [])
+        if station_islands:
+            device["parent"] = station_islands[0]
+            parent_by_station += 1
+    for device in devices.values():
         if device.get("parent") and not device.get("station"):
             parent = devices.get(device["parent"])
             if parent:
                 device["station"] = parent.get("station", "")
-        if not device.get("parent") and device["type"] in ("sensor", "valve_piece"):
-            parent_unknown.append(device_id)
-        matched_zone = ""
+
+    # ---- 安全区：先按 SafetyZoneNN_Out 文本匹配，再按工位/父设备/首区回退 ----
+    station_codes = sorted({
+        device["station"] for device in devices.values() if device["station"]
+    })
+    station_zone_hint: dict[str, str] = {}
+    for code in station_codes:
+        counts: collections.Counter[str] = collections.Counter()
+        for zone_id, text in zone_texts.items():
+            hits = len(re.findall(
+                rf"(?<![A-Za-z0-9]){re.escape(code)}(?![0-9])", text, re.I))
+            if hits:
+                counts[zone_id] += hits
+        if counts:
+            station_zone_hint[code] = counts.most_common(1)[0][0]
+    first_zone = min(zone_texts) if zone_texts else ""
+
+    def match_zone(device_id: str) -> str:
         for zone_id, text in zone_texts.items():
             if _contains_identifier(text, device_id):
-                matched_zone = zone_id
-                break
-        if matched_zone:
-            device["zone"] = matched_zone
-        elif len(zone_texts) == 1:
-            device["zone"] = next(iter(zone_texts))
+                return zone_id
+        return ""
+
+    zone_by_text = 0
+    zone_by_parent = 0
+    zone_by_hint = 0
+    zone_by_fallback = 0
+    for device_id, device in devices.items():
+        if device["type"] in ("sensor", "valve_piece"):
+            continue
+        zone = match_zone(device_id)
+        if zone:
+            zone_by_text += 1
+        elif device.get("station") and station_zone_hint.get(device["station"]):
+            zone = station_zone_hint[device["station"]]
+            zone_by_hint += 1
+        elif first_zone:
+            zone = first_zone
+            zone_by_fallback += 1
+        device["zone"] = zone
+    for device_id, device in devices.items():
+        if device["type"] not in ("sensor", "valve_piece"):
+            continue
+        zone = match_zone(device_id)
+        if zone:
+            zone_by_text += 1
         else:
-            zone_unknown.append(device_id)
-    if parent_unknown:
+            parent = devices.get(device.get("parent") or "")
+            if parent and parent.get("zone"):
+                zone = parent["zone"]
+                zone_by_parent += 1
+            elif device.get("station") and station_zone_hint.get(device["station"]):
+                zone = station_zone_hint[device["station"]]
+                zone_by_hint += 1
+            elif first_zone:
+                zone = first_zone
+                zone_by_fallback += 1
+        device["zone"] = zone
+
+    if parent_by_station:
         gaps.append(
-            f"{len(parent_unknown)} 个传感器/阀片未能推断所属阀岛，父设备需手工选择："
-            + "、".join(parent_unknown[:8]) + (" 等" if len(parent_unknown) > 8 else ""))
-    if zone_unknown:
+            f"{parent_by_station} 个传感器/阀片无法唯一匹配阀岛，已按工位启发式分配父设备，"
+            "请按图纸复核")
+    if parent_by_key:
+        notes.append(f"按 工位+VU 编号 匹配到 {parent_by_key} 个传感器/阀片的父阀岛")
+    zone_heuristic = zone_by_hint + zone_by_fallback
+    if zone_heuristic:
         gaps.append(
-            f"{len(zone_unknown)} 个设备未能从 SafetyZoneNN_Out 推断安全区，请手工选择："
-            + "、".join(zone_unknown[:8]) + (" 等" if len(zone_unknown) > 8 else ""))
+            f"{zone_heuristic} 个设备的安全区无法从 SafetyZoneNN_Out 直接匹配，"
+            f"已按工位/父设备/首区（Zone{first_zone}）启发式分配，请按图纸复核")
+    if zone_by_text:
+        notes.append(f"从 SafetyZoneNN_Out 直接匹配到 {zone_by_text} 个设备的安全区")
 
     for device in devices.values():
         if device["type"] == "robot" and not device["block"]:
@@ -525,6 +625,10 @@ def derive(
         notes.append(f"从 CollisionToCollision 调用识别干涉区登记 {len(info['collision_zones'])} 条")
     else:
         gaps.append("未识别到机器人干涉区调用，干涉区需手工登记")
+
+    if not info["fdi_module"]["type"]:
+        info["fdi_module"] = {"type": "未配置（自动草稿）", "channels_per_module": 1}
+        gaps.append("F-DI 模块型号与通道数无法从程序推断，已填占位值，请按硬件图确认")
 
     info["devices"] = sorted(
         devices.values(),

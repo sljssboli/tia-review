@@ -767,7 +767,7 @@ def _export_text(blocks: list[Any], dbs: list[Any], tags: list[dict]) -> str:
         values.extend([str(getattr(db, "name", "")), str(getattr(db, "assigned_prodiag", ""))])
         values.extend(str(member.name) for member in getattr(db, "members", []) or [])
     for tag in tags:
-        values.extend(str(tag.get(key, "")) for key in ("name", "group", "comment"))
+        values.extend(str(tag.get(key, "")) for key in ("name", "group", "table", "comment"))
     return "\n".join(values).casefold()
 
 

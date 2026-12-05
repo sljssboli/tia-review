@@ -6,6 +6,8 @@ import argparse
 import base64
 import json
 import os
+import re
+import secrets
 import subprocess
 import sys
 import threading
@@ -33,6 +35,10 @@ MAX_BODY_SIZE = 8 * 1024 * 1024
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 ACCEPTED_CHECK_CODES = {0, 1, 4}
 WORKBOOK_NAME = "project-info.xlsx"
+PROJECT_SUFFIXES = {".ap16", ".ap17", ".ap19"}
+MAX_EXPORT_JOBS = 8
+EXPORT_LOG_LINES = 400
+EXPORT_SCRIPT = ROOT / "tools" / "export_all.ps1"
 
 
 def _framework_data() -> list[dict]:
@@ -61,15 +67,45 @@ def _framework_data() -> list[dict]:
     return result
 
 
-def _rule_data(framework_id: str, category: str = "") -> list[dict]:
+def _rule_data(
+    framework_id: str,
+    category: str = "",
+    *,
+    status: str = "",
+    author: str = "",
+    only: str = "",
+    exclude_category: str = "",
+) -> list[dict]:
     frameworks.get(framework_id)
-    rules = registry.filter_rules(
-        registry.discover(), framework=framework_id, status="enabled")
+    include = set()
     if category:
         canonical = categories.resolve(category, framework_id)
         if canonical is None:
             raise ValueError(f"标准 {framework_id} 中没有分类：{category}")
-        rules = [rule for rule in rules if rule.category == canonical]
+        include.add(canonical)
+    exclude = set()
+    if exclude_category:
+        canonical = categories.resolve(exclude_category, framework_id)
+        if canonical is None:
+            raise ValueError(f"标准 {framework_id} 中没有分类：{exclude_category}")
+        exclude.add(canonical)
+    rules = []
+    for rule in registry.discover():
+        if rule.framework != framework_id:
+            continue
+        if include and rule.category not in include:
+            continue
+        if exclude and rule.category in exclude:
+            continue
+        if only and rule.id != only:
+            continue
+        if author and rule.author != author:
+            continue
+        if status and status != "all" and rule.status != status:
+            continue
+        if not status and rule.status != "enabled":
+            continue
+        rules.append(rule)
     return [
         {
             "id": rule.id,
@@ -78,6 +114,7 @@ def _rule_data(framework_id: str, category: str = "") -> list[dict]:
             "level": rule.level,
             "checkpoints": rule.checkpoints,
             "status": rule.status,
+            "author": rule.author,
             "basis": rule.basis,
             "requires": list(rule.requires),
         }
@@ -125,6 +162,17 @@ def _project_info_path(value: object) -> Path:
     return path
 
 
+def _output_file(value: object, field: str, default_name: str) -> Path:
+    raw = value if isinstance(value, str) and value.strip() else default_name
+    path = Path(raw).expanduser()
+    if not path.is_absolute():
+        path = ROOT / path
+    path = path.resolve()
+    if path.exists() and not path.is_file():
+        raise ValueError(f"{field}不是文件：{path}")
+    return path
+
+
 def _load_export(root: Path) -> tuple[list, list, list[dict]]:
     from .parse import blocks as blocks_mod
     from .parse import dbview, tags as tags_mod
@@ -137,6 +185,323 @@ def _load_export(root: Path) -> tuple[list, list, list[dict]]:
     dbs = list(dbview.iter_dbs(root))
     tags = tags_mod.parse_tags(root)
     return blocks, dbs, tags
+
+
+def _powershell_path() -> Path:
+    base = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+    base = base / ("Sysnative" if sys.maxsize <= 2 ** 32 else "System32")
+    return base / "WindowsPowerShell" / "v1.0" / "powershell.exe"
+
+
+def _tia_environments() -> dict:
+    versions = []
+    automation = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Siemens" / "Automation"
+    if automation.is_dir():
+        for portal in sorted(automation.glob("Portal V*"), reverse=True):
+            match = re.fullmatch(r"Portal V(\d+)", portal.name)
+            if not match:
+                continue
+            number = match.group(1)
+            dll = portal / "PublicAPI" / f"V{number}" / "Siemens.Engineering.dll"
+            versions.append({
+                "id": f"V{number}",
+                "label": f"TIA Portal V{number}",
+                "dll": str(dll),
+                "exists": dll.is_file(),
+            })
+    powershell = _powershell_path()
+    return {
+        "powershell": str(powershell),
+        "powershell_exists": powershell.is_file(),
+        "export_script": str(EXPORT_SCRIPT),
+        "export_script_exists": EXPORT_SCRIPT.is_file(),
+        "python_bits": 64 if sys.maxsize > 2 ** 32 else 32,
+        "versions": versions,
+    }
+
+
+def _input_project_file(value: object) -> str:
+    path = Path(_input_file(value, "博途工程"))
+    if path.suffix.lower() not in PROJECT_SUFFIXES:
+        raise ValueError("博途工程文件必须是 .ap16/.ap17/.ap19")
+    return str(path)
+
+
+def _resolve_openness_dll(payload: dict) -> str:
+    explicit = payload.get("dll")
+    if isinstance(explicit, str) and explicit.strip():
+        dll = Path(_input_file(explicit, "Openness 程序集"))
+        if dll.name.lower() != "siemens.engineering.dll":
+            raise ValueError("Openness 程序集必须是 Siemens.Engineering.dll")
+        return str(dll)
+    version = payload.get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise ValueError("请选择 Openness 版本或填写 Siemens.Engineering.dll 路径")
+    for item in _tia_environments()["versions"]:
+        if item["id"].lower() == version.strip().lower():
+            if not item["exists"]:
+                raise ValueError(f"{item['label']} 的 Openness 程序集不存在：{item['dll']}")
+            return item["dll"]
+    raise ValueError(f"未检测到 {version} 的 Openness 程序集")
+
+
+def _export_out_dir(value: object, project: str) -> str:
+    out = Path(_input_path(value, "导出输出", must_exist=False))
+    project_dir = Path(project).parent
+    if out == project_dir or project_dir in out.parents:
+        raise ValueError("导出目录不能位于博途工程目录内，请选择工程目录之外的短路径")
+    if len(str(out)) > 200:
+        raise ValueError(r"导出目录过长，请使用较短路径（例如 C:\tx\run1）")
+    return str(out)
+
+
+def _validate_export_request(payload: dict) -> dict:
+    if payload.get("readonly_confirmed") is not True:
+        raise ValueError("请先确认仅执行只读导出，不修改博途工程")
+    mode = payload.get("mode") or "headless"
+    if mode not in ("headless", "attach"):
+        raise ValueError("导出模式只能是 headless 或 attach")
+    compile_enabled = payload.get("compile") is True
+    if compile_enabled and payload.get("compile_authorized") is not True:
+        raise ValueError("勾选编译时必须单独确认编译授权")
+    if compile_enabled and mode != "headless":
+        raise ValueError("编译只支持无界面直开工程模式")
+
+    project = ""
+    project_name_like = ""
+    if mode == "headless":
+        project = _input_project_file(payload.get("project_path"))
+    else:
+        project_name_like = payload.get("project_name_like") or ""
+        if not isinstance(project_name_like, str):
+            raise ValueError("project_name_like 必须是字符串")
+
+    dll = _resolve_openness_dll(payload)
+    if mode == "headless":
+        out_dir = _export_out_dir(payload.get("out_dir"), project)
+    else:
+        out_dir = str(Path(_input_path(payload.get("out_dir"), "导出输出", must_exist=False)))
+        if len(out_dir) > 200:
+            raise ValueError(r"导出目录过长，请使用较短路径（例如 C:\tx\run1）")
+
+    plc = payload.get("plc") or ""
+    if not isinstance(plc, str):
+        raise ValueError("plc 参数必须是字符串")
+    if not EXPORT_SCRIPT.is_file():
+        raise ValueError(f"找不到导出脚本：{EXPORT_SCRIPT}")
+    powershell = _powershell_path()
+    if not powershell.is_file():
+        raise ValueError(f"找不到 PowerShell 5.1 x64：{powershell}")
+    return {
+        "mode": mode,
+        "project_path": project,
+        "project_name_like": project_name_like.strip(),
+        "out_dir": out_dir,
+        "dll": dll,
+        "plc": plc.strip(),
+        "with_db_snapshot": payload.get("with_db_snapshot") is True,
+        "with_aml": payload.get("with_aml") is True,
+        "compile": compile_enabled,
+        "powershell": str(powershell),
+    }
+
+
+def _ps_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _export_command(
+    project: str,
+    out_dir: str,
+    dll: str,
+    powershell: str,
+    options: dict | None = None,
+) -> list[str]:
+    options = options or {}
+    parts = [f"& {_ps_quote(str(EXPORT_SCRIPT))}", "-Out", _ps_quote(out_dir),
+             "-Dll", _ps_quote(dll)]
+    if project:
+        parts.extend(["-Project", _ps_quote(project)])
+    project_name_like = options.get("project_name_like") or ""
+    if project_name_like:
+        parts.extend(["-ProjectNameLike", _ps_quote(project_name_like)])
+    plc = options.get("plc") or ""
+    if plc:
+        parts.extend(["-Plc", _ps_quote(plc)])
+    if options.get("with_db_snapshot"):
+        parts.append("-WithDbSnapshot")
+    if options.get("with_aml"):
+        parts.append("-WithAml")
+    if options.get("compile"):
+        parts.append("-Compile")
+    script = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " + " ".join(parts)
+    return [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script]
+
+
+_EXPORT_JOBS: dict[str, dict] = {}
+_EXPORT_LOCK = threading.Lock()
+
+
+def _prune_export_jobs() -> None:
+    while len(_EXPORT_JOBS) > MAX_EXPORT_JOBS:
+        finished = [job for job in _EXPORT_JOBS.values() if job["status"] != "running"]
+        if not finished:
+            return
+        oldest = min(finished, key=lambda job: job["started_at"])
+        _EXPORT_JOBS.pop(oldest["id"], None)
+
+
+def _export_manifest(out_dir: Path) -> dict | None:
+    path = out_dir / "manifest.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return {
+        "project": data.get("project"),
+        "mode": data.get("mode"),
+        "plcs": data.get("plcs") or [],
+        "total": data.get("total"),
+        "failed": data.get("failed"),
+        "elapsed_seconds": data.get("elapsed_seconds"),
+        "counts": data.get("counts") or [],
+    }
+
+
+def _export_progress(out_dir: Path) -> dict:
+    path = out_dir / ".export-progress.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _run_export_job(job: dict) -> None:
+    command = _export_command(
+        job["project_path"], job["out_dir"], job["dll"], job["powershell"],
+        options=job["options"])
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=str(ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+    except OSError as exc:
+        with _EXPORT_LOCK:
+            job["status"] = "failed"
+            job["error"] = f"无法启动 PowerShell：{exc}"
+            job["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        return
+    for line in process.stdout:
+        line = line.rstrip()
+        if not line:
+            continue
+        with _EXPORT_LOCK:
+            job["log"].append(line)
+            del job["log"][:-EXPORT_LOG_LINES]
+            if "Opened in" in line:
+                job["progress"] = "工程已打开，正在导出"
+            elif line.startswith("PLC: "):
+                job["progress"] = f"正在导出 {line[5:]}"
+            elif line.startswith("DONE"):
+                job["progress"] = "收尾中"
+    code = process.wait()
+    manifest = _export_manifest(Path(job["out_dir"]))
+    with _EXPORT_LOCK:
+        job["exit_code"] = code
+        job["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        job["manifest"] = manifest
+        if code != 0:
+            job["status"] = "failed"
+            job["error"] = f"导出脚本退出码 {code}"
+        elif manifest is None:
+            job["status"] = "failed"
+            job["error"] = "导出未生成 manifest.json，请查看日志"
+        elif not manifest.get("total"):
+            job["status"] = "failed"
+            job["error"] = "导出未产生任何对象，请确认工程已在 TIA 中编译并保存"
+        else:
+            job["status"] = "completed"
+            job["progress"] = "完成"
+
+
+def _start_export(payload: dict) -> tuple[int, dict]:
+    request = _validate_export_request(payload)
+    with _EXPORT_LOCK:
+        running = next(
+            (job for job in _EXPORT_JOBS.values() if job["status"] == "running"), None)
+        if running is not None:
+            return 409, {"error": "已有导出任务正在运行，请等待其结束", "job_id": running["id"]}
+        job_id = secrets.token_hex(8)
+        job = {
+            "id": job_id,
+            "status": "running",
+            "progress": "启动导出",
+            "mode": request["mode"],
+            "project_path": request["project_path"],
+            "project_name_like": request["project_name_like"],
+            "out_dir": request["out_dir"],
+            "dll": request["dll"],
+            "powershell": request["powershell"],
+            "options": {
+                "project_name_like": request["project_name_like"],
+                "plc": request["plc"],
+                "with_db_snapshot": request["with_db_snapshot"],
+                "with_aml": request["with_aml"],
+                "compile": request["compile"],
+            },
+            "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "finished_at": None,
+            "exit_code": None,
+            "error": "",
+            "log": [],
+            "manifest": None,
+        }
+        _EXPORT_JOBS[job_id] = job
+        _prune_export_jobs()
+    threading.Thread(target=_run_export_job, args=(job,), daemon=True).start()
+    return 202, {"job_id": job_id, "out_dir": request["out_dir"], "status": "running"}
+
+
+def _export_status(job_id: str) -> tuple[int, dict]:
+    if not re.fullmatch(r"[0-9a-f]{16}", job_id or ""):
+        raise ValueError("导出任务 ID 无效")
+    with _EXPORT_LOCK:
+        job = _EXPORT_JOBS.get(job_id)
+        if job is None:
+            return 404, {"error": "未找到导出任务"}
+        progress = _export_progress(Path(job["out_dir"]))
+        return 200, {
+            "job_id": job["id"],
+            "status": job["status"],
+            "progress": job["progress"],
+            "percent": progress.get("percent"),
+            "done": progress.get("done"),
+            "total": progress.get("total"),
+            "phase": progress.get("phase"),
+            "current": progress.get("current"),
+            "elapsed_seconds": progress.get(
+                "elapsed_seconds", job.get("elapsed_seconds")),
+            "mode": job["mode"],
+            "project_path": job["project_path"],
+            "project_name_like": job["project_name_like"],
+            "options": job["options"],
+            "out_dir": job["out_dir"],
+            "started_at": job["started_at"],
+            "finished_at": job["finished_at"],
+            "exit_code": job["exit_code"],
+            "error": job["error"],
+            "manifest": job["manifest"],
+            "log": "\n".join(job["log"]),
+        }
 
 
 def _project_info_findings(info: dict, export_dir: object) -> list[dict[str, str]]:
@@ -281,6 +646,7 @@ def _cli_command(arguments: list[str]) -> list[str]:
 
 def _run_cli(arguments: list[str]) -> subprocess.CompletedProcess:
     env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
     if not getattr(sys, "frozen", False):
         source_path = str(ROOT / "src")
         existing = env.get("PYTHONPATH")
@@ -331,6 +697,117 @@ def _report_result(
     }
 
 
+def _command_result(
+    result: subprocess.CompletedProcess, label: str, *, accepted_codes: set[int],
+) -> tuple[int, dict]:
+    if result.returncode not in accepted_codes:
+        return 422, {
+            "completed": False,
+            "exit_code": result.returncode,
+            "output": _command_text(result),
+            "error": f"{label}失败，CLI 退出码 {result.returncode}",
+        }
+    return 200, {
+        "completed": True,
+        "exit_code": result.returncode,
+        "output": _command_text(result),
+    }
+
+
+def _run_version_check(payload: dict) -> tuple[int, dict]:
+    export_dir = _input_path(payload.get("export_dir"), "导出", must_exist=True)
+    result = _run_cli(["version-check", "--in", export_dir])
+    return _command_result(result, "导出完整性自检", accepted_codes={0, 1})
+
+
+def _run_verify(payload: dict) -> tuple[int, dict]:
+    model_dir = _input_path(payload.get("model_dir"), "模型", must_exist=True)
+    golden = _input_file(
+        payload.get("golden") or "goldens/parse_baseline.json", "解析基线")
+    result = _run_cli(["verify", "--model", model_dir, "--golden", golden])
+    return _command_result(result, "基线校验", accepted_codes={0, 1})
+
+
+def _rule_filter_arguments(payload: dict) -> list[str]:
+    arguments = []
+    for field, flag in (
+        ("only", "--only"),
+        ("status", "--status"),
+        ("author", "--author"),
+        ("category", "--category"),
+        ("exclude_category", "--exclude-category"),
+    ):
+        value = payload.get(field)
+        if isinstance(value, str) and value.strip():
+            arguments.extend([flag, value.strip()])
+    return arguments
+
+
+def _run_rules_markdown(payload: dict) -> tuple[int, dict]:
+    framework_id = payload.get("standard") or "sicar"
+    if not isinstance(framework_id, str):
+        raise ValueError("standard 参数必须是标准 ID 字符串")
+    frameworks.get(framework_id)
+    status_value = payload.get("status")
+    if isinstance(status_value, str) and status_value.strip() not in (
+            "", "enabled", "review", "draft"):
+        raise ValueError(f"不支持的规则状态：{status_value}")
+    out = _output_file(payload.get("out"), "规则清单输出", "rules.md")
+    arguments = ["rules", "--standard", framework_id, "--md", "--out", str(out)]
+    arguments.extend(_rule_filter_arguments(payload))
+    result = _run_cli(arguments)
+    status, body = _command_result(result, "规则清单生成", accepted_codes={0})
+    if status == 200:
+        body["path"] = str(out)
+        try:
+            body["markdown"] = out.read_text(encoding="utf-8")
+        except OSError:
+            body["markdown"] = ""
+    return status, body
+
+
+def _run_newrule(payload: dict) -> tuple[int, dict]:
+    if payload.get("confirmed") is not True:
+        raise ValueError("新建规则会在仓库生成文件，请先确认")
+    rule_id = payload.get("id")
+    if not isinstance(rule_id, str) or not rule_id.strip():
+        raise ValueError("请填写规则 ID")
+    title = payload.get("title")
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("请填写规则标题")
+    author = payload.get("author")
+    if not isinstance(author, str) or not author.strip():
+        raise ValueError("请填写作者")
+    framework_id = payload.get("standard") or "sicar"
+    if not isinstance(framework_id, str):
+        raise ValueError("standard 参数必须是标准 ID 字符串")
+    frameworks.get(framework_id)
+    arguments = [
+        "newrule", rule_id.strip(),
+        "--standard", framework_id,
+        "--title", title.strip(),
+        "--author", author.strip(),
+    ]
+    category = payload.get("category")
+    if isinstance(category, str) and category.strip():
+        arguments.extend(["--category", category.strip()])
+    checkpoints = payload.get("checkpoints")
+    if isinstance(checkpoints, str):
+        checkpoints = checkpoints.replace(",", " ").split()
+    if isinstance(checkpoints, list):
+        values = [str(item).strip() for item in checkpoints if str(item).strip()]
+        if values:
+            arguments.append("--checkpoint")
+            arguments.extend(values)
+    for field, flag in (("level", "--level"), ("basis", "--basis"),
+                        ("status", "--status"), ("slug", "--slug")):
+        value = payload.get(field)
+        if isinstance(value, str) and value.strip():
+            arguments.extend([flag, value.strip()])
+    result = _run_cli(arguments)
+    return _command_result(result, "规则脚手架生成", accepted_codes={0})
+
+
 def _run_parse_report(payload: dict) -> tuple[int, dict]:
     export_dir = _input_path(payload.get("export_dir"), "导出", must_exist=True)
     model_dir = _input_path(payload.get("model_dir"), "模型输出", must_exist=False)
@@ -344,7 +821,11 @@ def _run_parse_report(payload: dict) -> tuple[int, dict]:
             "output": _command_text(parsed),
             "error": f"解析失败，CLI 退出码 {parsed.returncode}",
         }
-    reported = _run_cli(["report", "--model", model_dir, "--out", report_dir])
+    report_arguments = ["report", "--model", model_dir, "--out", report_dir]
+    golden = payload.get("golden")
+    if isinstance(golden, str) and golden.strip():
+        report_arguments.extend(["--golden", _input_file(golden, "覆盖率基线")])
+    reported = _run_cli(report_arguments)
     status, result = _report_result(
         reported, Path(report_dir) / "coverage.md", "覆盖率报告", accepted_codes={0})
     result["parse_exit_code"] = parsed.returncode
@@ -389,6 +870,35 @@ def _run_check(payload: dict) -> tuple[int, dict]:
             raise ValueError(f"标准 {framework_id} 中没有分类：{category}")
         arguments.extend(["--category", canonical])
 
+    exclude_category = payload.get("exclude_category", "")
+    if not isinstance(exclude_category, str):
+        raise ValueError("exclude_category 参数必须是字符串")
+    if exclude_category:
+        canonical = categories.resolve(exclude_category, framework_id)
+        if canonical is None:
+            raise ValueError(f"标准 {framework_id} 中没有分类：{exclude_category}")
+        arguments.extend(["--exclude-category", canonical])
+
+    only = payload.get("only", "")
+    if not isinstance(only, str):
+        raise ValueError("only 参数必须是字符串")
+    if only.strip():
+        arguments.extend(["--only", only.strip()])
+
+    rule_status = payload.get("status", "")
+    if not isinstance(rule_status, str):
+        raise ValueError("status 参数必须是字符串")
+    if rule_status:
+        if rule_status not in ("draft", "review", "enabled"):
+            raise ValueError(f"不支持的规则状态：{rule_status}")
+        arguments.extend(["--status", rule_status])
+
+    author = payload.get("author", "")
+    if not isinstance(author, str):
+        raise ValueError("author 参数必须是字符串")
+    if author.strip():
+        arguments.extend(["--author", author.strip()])
+
     result = _run_cli(arguments)
     return _report_result(
         result,
@@ -413,6 +923,16 @@ def _dispatch_post(path: str, payload: dict) -> tuple[int, dict]:
         return _import_workbook(payload)
     if path == "/api/project-info/derive":
         return _derive_project_info(payload)
+    if path == "/api/version-check":
+        return _run_version_check(payload)
+    if path == "/api/verify":
+        return _run_verify(payload)
+    if path == "/api/rules/markdown":
+        return _run_rules_markdown(payload)
+    if path == "/api/newrule":
+        return _run_newrule(payload)
+    if path == "/api/tia/export":
+        return _start_export(payload)
     return 404, {"error": "未找到该 API"}
 
 
@@ -477,12 +997,35 @@ class RequestHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/frameworks":
             self._send_json(200, {"frameworks": _framework_data()})
             return
+        if parsed.path == "/api/tia/environments":
+            self._send_json(200, _tia_environments())
+            return
+        if parsed.path == "/api/tia/export/status":
+            query = parse_qs(parsed.query)
+            job_id = (query.get("job_id") or [""])[0]
+            try:
+                status, payload = _export_status(job_id)
+            except ValueError as exc:
+                status, payload = 400, {"error": str(exc)}
+            self._send_json(status, payload)
+            return
         if parsed.path == "/api/rules":
             query = parse_qs(parsed.query)
             framework_id = (query.get("standard") or [""])[0]
             category = (query.get("category") or [""])[0]
+            exclude_category = (query.get("exclude_category") or [""])[0]
+            status = (query.get("status") or [""])[0]
+            author = (query.get("author") or [""])[0]
+            only = (query.get("only") or [""])[0]
             try:
-                payload = {"rules": _rule_data(framework_id, category)}
+                payload = {"rules": _rule_data(
+                    framework_id,
+                    category,
+                    status=status,
+                    author=author,
+                    only=only,
+                    exclude_category=exclude_category,
+                )}
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
                 return

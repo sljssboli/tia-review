@@ -140,10 +140,27 @@ def test_derive_fills_robot_valve_collision_and_io():
     assert info["collision_zones"] == [
         {"robot": "RF020_R01", "zone": 1, "peer_robot": "RF020_R02", "note": ""}]
     assert {point["direction"] for point in info["io_points"]} == {"DI", "DO"}
-    assert info["plc"] == {"name": "PLC19", "number": 0, "tia_version": "V19"}
+    assert info["plc"] == {"name": "PLC19", "number": 19, "tia_version": "V19"}
     assert info["opmodes"]["count"] == 0
     assert any("气缸" in gap for gap in gaps)
     assert notes
+
+
+def test_derive_matches_valve_parent_by_station_and_vu_number():
+    blocks = [
+        _block("11.+RF010_FL_VU02", calls=[
+            _call("LSicar_PartPresent2S_PrD", instance_db="RF010_VU02_S1")]),
+    ]
+    tags = [
+        {"name": "A", "group": "04.Valve\\RF010VU01", "table": "RF010VU01",
+         "address": "%I0.0", "comment": ""},
+        {"name": "B", "group": "04.Valve\\RF010VU02", "table": "RF010VU02",
+         "address": "%I1.0", "comment": ""},
+    ]
+    info, _notes, _gaps = projectinfo_derive.derive(
+        blocks, [], tags, {"plcs": ["PLC19"], "tia_version": "V19"})
+    by_id = {device["id"]: device for device in info["devices"]}
+    assert by_id["RF010_VU02_S1"]["parent"] == "RF010VU02"
 
 
 def test_derive_supports_generic_station_prefix_and_string_manifest():

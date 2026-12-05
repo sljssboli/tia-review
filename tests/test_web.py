@@ -2,10 +2,12 @@
 # 本地 Web 工作台：框架隔离、确认门禁与 loopback HTTP 行为。
 
 import json
+import os
 import sys
 import tempfile
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -13,10 +15,18 @@ from urllib.request import Request, urlopen
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from tia_review.web import (
+    _export_command,
+    _export_manifest,
     _framework_data,
     _rule_data,
     _run_check,
+    _run_newrule,
+    _run_rules_markdown,
+    _run_verify,
+    _run_version_check,
     _save_project_info,
+    _tia_environments,
+    _validate_export_request,
     create_server,
     MAX_BODY_SIZE,
 )
@@ -202,10 +212,307 @@ def test_loopback_server_assets_api_and_post_origin_guard():
             },
         )
         assert status == 413
+
+        status, payload = _request(origin + "/api/tia/environments")
+        assert status == 200
+        env = json.loads(payload.decode("utf-8"))
+        assert env["export_script"].endswith("export_all.ps1")
+        assert isinstance(env["versions"], list)
+
+        status, payload = _request(origin + "/api/tia/export/status?job_id=not-a-job")
+        assert status == 400
+        assert "无效" in json.loads(payload.decode("utf-8"))["error"]
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_tia_environments_reports_local_capabilities():
+    env = _tia_environments()
+    assert env["python_bits"] in (32, 64)
+    assert env["export_script"].endswith("export_all.ps1")
+    assert isinstance(env["powershell_exists"], bool)
+    assert isinstance(env["versions"], list)
+    if os.name == "nt":
+        assert "System32" in env["powershell"] or "Sysnative" in env["powershell"]
+
+
+def test_export_request_requires_confirmation_and_safe_paths():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        project_dir = root / "project"
+        project_dir.mkdir()
+        project = project_dir / "demo.ap19"
+        project.write_text("<Engineering/>", encoding="utf-8")
+        dll = root / "Siemens.Engineering.dll"
+        dll.write_text("stub", encoding="utf-8")
+        out_dir = root / "export"
+        script = root / "export_all.ps1"
+        script.write_text("# stub", encoding="utf-8")
+        powershell = root / "powershell.exe"
+        powershell.write_text("stub", encoding="utf-8")
+        base = {
+            "readonly_confirmed": True,
+            "project_path": str(project),
+            "out_dir": str(out_dir),
+            "dll": str(dll),
+        }
+        with patch("tia_review.web.EXPORT_SCRIPT", script), patch(
+            "tia_review.web._powershell_path", return_value=powershell
+        ):
+            request = _validate_export_request(base)
+            assert request["project_path"] == str(project.resolve())
+            assert request["out_dir"] == str(out_dir.resolve())
+
+            try:
+                _validate_export_request({**base, "readonly_confirmed": False})
+            except ValueError as exc:
+                assert "只读" in str(exc)
+            else:
+                raise AssertionError("导出必须要求只读确认")
+
+            bad_suffix = project_dir / "demo.ap20"
+            bad_suffix.write_text("<Engineering/>", encoding="utf-8")
+            try:
+                _validate_export_request({**base, "project_path": str(bad_suffix)})
+            except ValueError as exc:
+                assert ".ap" in str(exc)
+            else:
+                raise AssertionError("必须拒绝非博途工程文件")
+
+            try:
+                _validate_export_request({**base, "out_dir": str(project_dir / "export")})
+            except ValueError as exc:
+                assert "工程目录" in str(exc)
+            else:
+                raise AssertionError("导出目录不得位于工程目录内")
+
+            other_dll = root / "Other.dll"
+            other_dll.write_text("stub", encoding="utf-8")
+            try:
+                _validate_export_request({**base, "dll": str(other_dll)})
+            except ValueError as exc:
+                assert "Siemens.Engineering.dll" in str(exc)
+            else:
+                raise AssertionError("必须校验 Openness 程序集文件名")
+
+            missing_dll = root / "missing" / "Siemens.Engineering.dll"
+            try:
+                _validate_export_request({**base, "dll": str(missing_dll)})
+            except ValueError as exc:
+                assert "不存在" in str(exc)
+            else:
+                raise AssertionError("必须拒绝不存在的 Openness 程序集")
+
+
+def test_export_command_quotes_paths():
+    command = _export_command(
+        r"D:\proj\a.ap19", r"C:\tx\run1", r"C:\TIA\Siemens.Engineering.dll", "powershell.exe")
+    assert command[-2] == "-Command"
+    assert r"'D:\proj\a.ap19'" in command[-1]
+    assert r"'C:\tx\run1'" in command[-1]
+    assert "export_all.ps1" in command[-1]
+
+
+def test_export_manifest_is_summarized(tmp_path):
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+    (out_dir / "manifest.json").write_text(json.dumps({
+        "project": "Demo",
+        "mode": "headless",
+        "plcs": ["PLC1"],
+        "total": 3,
+        "failed": 1,
+        "elapsed_seconds": 12.5,
+        "counts": [{"kind": "FunctionBlock", "total": 3, "failed": 1}],
+    }), encoding="utf-8")
+    manifest = _export_manifest(out_dir)
+    assert manifest["total"] == 3
+    assert manifest["failed"] == 1
+    assert manifest["plcs"] == ["PLC1"]
+    assert manifest["elapsed_seconds"] == 12.5
+    assert _export_manifest(tmp_path / "missing") is None
+
+
+def test_rule_data_supports_status_author_and_only_filters():
+    assert len(_rule_data("sicar")) == 45
+    assert len(_rule_data("sicar", status="all")) == 45
+    assert all(rule["status"] == "draft" for rule in _rule_data("sicar", status="draft"))
+    only = _rule_data("sicar", only="R01")
+    assert [rule["id"] for rule in only] == ["R01"]
+    author = _rule_data("sicar")[0]["author"]
+    assert all(rule["author"] == author for rule in _rule_data("sicar", author=author))
+    assert _rule_data("sicar", exclude_category="安全程序")
+    assert all(rule["category"] != "安全程序" for rule in _rule_data("sicar", exclude_category="安全程序"))
+
+
+def test_check_forwards_rule_filters():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        export_dir = root / "export"
+        export_dir.mkdir()
+        payload = {
+            "standard": "sicar",
+            "standard_confirmed": True,
+            "export_dir": str(export_dir),
+            "check_dir": str(root / "report"),
+            "profile": "none",
+            "project_info": str(
+                Path(__file__).resolve().parents[1]
+                / "standards" / "project_info.example.json"),
+            "only": "R01",
+            "status": "draft",
+            "author": "张三",
+            "exclude_category": "调试与屏蔽",
+        }
+        with patch("tia_review.web._run_cli") as run_cli, patch(
+            "tia_review.web._report_result", return_value=(200, {})
+        ):
+            _run_check(payload)
+        arguments = run_cli.call_args.args[0]
+        assert arguments[arguments.index("--only") + 1] == "R01"
+        assert arguments[arguments.index("--status") + 1] == "draft"
+        assert arguments[arguments.index("--author") + 1] == "张三"
+        assert "--exclude-category" in arguments
+
+
+def test_version_check_and_verify_wrap_cli_output():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        export_dir = root / "export"
+        export_dir.mkdir()
+        model_dir = root / "model"
+        model_dir.mkdir()
+        golden = root / "baseline.json"
+        golden.write_text("{}", encoding="utf-8")
+        fake = SimpleNamespace(returncode=1, stdout="warn", stderr="")
+        with patch("tia_review.web._run_cli", return_value=fake) as run_cli:
+            status, body = _run_version_check({"export_dir": str(export_dir)})
+            assert status == 200 and body["exit_code"] == 1
+            assert run_cli.call_args.args[0][0] == "version-check"
+            status, body = _run_verify({
+                "model_dir": str(model_dir), "golden": str(golden)})
+            assert status == 200 and body["output"] == "warn"
+            assert run_cli.call_args.args[0][0] == "verify"
+
+
+def test_rules_markdown_writes_and_returns_content():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        out = Path(temp_dir) / "rules.md"
+
+        def fake_cli(arguments):
+            Path(arguments[arguments.index("--out") + 1]).write_text(
+                "# 规则清单\n", encoding="utf-8")
+            return SimpleNamespace(returncode=0, stdout="已写入", stderr="")
+
+        with patch("tia_review.web._run_cli", side_effect=fake_cli):
+            status, body = _run_rules_markdown({
+                "standard": "sicar", "out": str(out),
+                "status": "enabled", "only": "R01", "author": "",
+                "category": "", "exclude_category": "",
+            })
+        assert status == 200
+        assert body["markdown"] == "# 规则清单\n"
+        assert body["path"] == str(out.resolve())
+
+
+def test_newrule_requires_confirmation_and_builds_arguments():
+    try:
+        _run_newrule({"confirmed": False})
+    except ValueError as exc:
+        assert "确认" in str(exc)
+    else:
+        raise AssertionError("newrule 必须要求写操作确认")
+
+    with patch("tia_review.web._run_cli") as run_cli:
+        run_cli.return_value = SimpleNamespace(returncode=0, stdout="ok", stderr="")
+        status, _ = _run_newrule({
+            "confirmed": True,
+            "id": "R18",
+            "standard": "sicar",
+            "title": "示例规则",
+            "author": "张三",
+            "category": "命名与结构",
+            "checkpoints": "18, 26",
+            "level": "warn",
+            "basis": "标准条款",
+            "status": "draft",
+            "slug": "demo",
+        })
+    assert status == 200
+    arguments = run_cli.call_args.args[0]
+    assert arguments[0] == "newrule"
+    assert "--checkpoint" in arguments
+    assert arguments[arguments.index("--checkpoint") + 1] == "18"
+    assert arguments[arguments.index("--checkpoint") + 2] == "26"
+
+
+def test_export_attach_and_advanced_switches():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        dll = root / "Siemens.Engineering.dll"
+        dll.write_text("stub", encoding="utf-8")
+        out_dir = root / "export"
+        script = root / "export_all.ps1"
+        script.write_text("# stub", encoding="utf-8")
+        powershell = root / "powershell.exe"
+        powershell.write_text("stub", encoding="utf-8")
+        base = {
+            "readonly_confirmed": True,
+            "mode": "attach",
+            "project_name_like": "*PLC19*",
+            "out_dir": str(out_dir),
+            "dll": str(dll),
+        }
+        with patch("tia_review.web.EXPORT_SCRIPT", script), patch(
+            "tia_review.web._powershell_path", return_value=powershell
+        ):
+            request = _validate_export_request(base)
+            assert request["project_path"] == ""
+            assert request["project_name_like"] == "*PLC19*"
+
+            try:
+                _validate_export_request({
+                    "readonly_confirmed": True,
+                    "mode": "headless",
+                    "project_path": str(root / "missing.ap19"),
+                    "out_dir": str(out_dir),
+                    "dll": str(dll),
+                })
+            except ValueError as exc:
+                assert "不存在" in str(exc)
+            else:
+                raise AssertionError("必须拒绝不存在的工程文件")
+
+            try:
+                _validate_export_request({
+                    "readonly_confirmed": True,
+                    "mode": "attach",
+                    "out_dir": str(out_dir),
+                    "dll": str(dll),
+                    "compile": True,
+                    "compile_authorized": True,
+                })
+            except ValueError as exc:
+                assert "编译" in str(exc)
+            else:
+                raise AssertionError("编译只能用于无界面工程模式")
+
+        command = _export_command(
+            "", str(out_dir), str(dll), str(powershell),
+            options={
+                "project_name_like": "*PLC19*",
+                "plc": "*PLC28*",
+                "with_db_snapshot": True,
+                "with_aml": True,
+                "compile": True,
+            },
+        )
+        script_text = command[-1]
+        for token in ("-ProjectNameLike", "-Plc", "-WithDbSnapshot", "-WithAml", "-Compile"):
+            assert token in script_text
+        assert "-Project " not in script_text
 
 
 if __name__ == "__main__":

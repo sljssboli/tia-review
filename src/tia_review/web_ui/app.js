@@ -8,6 +8,7 @@ const state = {
   formReady: false,
   projectInfoPath: "",
   step: 1,
+  tia: { jobId: null, timer: 0, env: null },
 };
 const DRAFT_KEY = "tia-review:draft";
 const STEP_COUNT = 4;
@@ -96,7 +97,11 @@ function renderFrameworkDetails() {
     addOption(profiles, item.id, `${item.label} · ${stateLabel}`);
   }
   setSelectOptions(byId("checkCategory"), framework.categories, true);
+  setSelectOptions(byId("checkExcludeCategory"), framework.categories, true);
   setSelectOptions(byId("rulesCategory"), framework.categories, true);
+  setSelectOptions(byId("rulesMdCategory"), framework.categories, true);
+  setSelectOptions(byId("rulesMdExclude"), framework.categories, true);
+  setSelectOptions(byId("newRuleCategory"), framework.categories, false);
   renderProfileConfirmation();
   byId("standardConfirmed").checked = false;
   state.step = 1;
@@ -881,6 +886,305 @@ async function deriveFromProject() {
   }
 }
 
+function setTiaStatus(text, kind = "") {
+  const pill = byId("tiaExportStatus");
+  pill.textContent = text;
+  pill.className = kind ? `status-pill ${kind}` : "status-pill";
+}
+
+function setTiaProgress(job) {
+  const wrap = byId("tiaProgressWrap");
+  if (!wrap) return;
+  wrap.hidden = false;
+  const total = Number(job.total);
+  const percent = Number(job.percent);
+  const hasPercent = Number.isFinite(percent) && Number.isFinite(total) && total > 0;
+  wrap.classList.toggle("indeterminate", !hasPercent && job.status === "running");
+  const fill = byId("tiaProgressFill");
+  const text = byId("tiaProgressText");
+  if (hasPercent) {
+    fill.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    const seconds = Number(job.elapsed_seconds);
+    const suffix = Number.isFinite(seconds) && seconds > 0 ? ` · ${Math.round(seconds)}s` : "";
+    text.textContent = `${percent.toFixed(1)}% · ${job.done}/${job.total}${suffix}`;
+  } else {
+    fill.style.width = "";
+    text.textContent = job.phase === "compile" ? "编译中…" : "准备中…";
+  }
+}
+
+async function loadTiaEnvironments() {
+  try {
+    const env = await requestJson("/api/tia/environments");
+    state.tia.env = env;
+    const select = byId("tiaDllSelect");
+    select.replaceChildren();
+    for (const item of env.versions) {
+      addOption(select, item.dll, `${item.label}${item.exists ? "" : " · 缺少 DLL"}`);
+    }
+    if (!env.versions.length) addOption(select, "", "未检测到 TIA Portal V16/V17/V19");
+    const problems = [];
+    if (!env.powershell_exists) problems.push(`未找到 PowerShell 5.1 x64：${env.powershell}`);
+    if (!env.export_script_exists) problems.push(`未找到导出脚本：${env.export_script}`);
+    if (!env.versions.length) problems.push("未检测到已安装的 TIA Portal");
+    byId("tiaEnvNotice").textContent = problems.length
+      ? `无法导出：${problems.join("；")}`
+      : `已检测到 ${env.versions.length} 个 TIA 版本；导出使用 PowerShell 5.1 x64，Python ${env.python_bits} 位。`;
+    syncTiaDllToProject();
+  } catch (error) {
+    byId("tiaEnvNotice").textContent = error.message;
+  }
+}
+
+function syncTiaDllToProject() {
+  const match = byId("tiaProjectPath").value.trim().match(/\.ap(\d+)$/i);
+  if (!match || !state.tia.env) return;
+  const wanted = `V${match[1]}`;
+  const version = state.tia.env.versions.find(
+    (item) => item.id.toLowerCase() === wanted.toLowerCase() && item.exists,
+  );
+  if (version) byId("tiaDllSelect").value = version.dll;
+}
+
+async function startTiaExport() {
+  if (!byId("tiaReadonlyConfirmed").checked) {
+    byId("tiaEnvNotice").textContent = "请先勾选只读导出确认。";
+    return;
+  }
+  const mode = byId("tiaMode").value;
+  if (mode === "headless" && !byId("tiaProjectPath").value.trim()) {
+    byId("tiaEnvNotice").textContent = "无界面模式需要填写博途工程文件。";
+    return;
+  }
+  if (byId("tiaCompile").checked && !byId("tiaCompileAuthorized").checked) {
+    byId("tiaEnvNotice").textContent = "勾选编译时必须单独确认编译授权。";
+    return;
+  }
+  let outDir = byId("tiaOutDir").value.trim() || byId("exportDir").value.trim();
+  if (!outDir) {
+    byId("tiaEnvNotice").textContent = "请填写导出输出目录（建议 C:\\tx\\run1）。";
+    return;
+  }
+  byId("tiaOutDir").value = outDir;
+  byId("tiaExportButton").disabled = true;
+  byId("tiaExportLog").hidden = false;
+  byId("tiaExportLog").textContent = "正在启动导出…";
+  byId("tiaProgressWrap").hidden = false;
+  byId("tiaProgressWrap").classList.add("indeterminate");
+  byId("tiaProgressFill").style.width = "";
+  byId("tiaProgressText").textContent = "准备中…";
+  setTiaStatus("启动中", "busy");
+  try {
+    const result = await requestJson("/api/tia/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode,
+        project_path: byId("tiaProjectPath").value,
+        project_name_like: byId("tiaProjectLike").value,
+        plc: byId("tiaPlc").value,
+        out_dir: outDir,
+        dll: byId("tiaDllSelect").value,
+        with_db_snapshot: byId("tiaDbSnapshot").checked,
+        with_aml: byId("tiaAml").checked,
+        compile: byId("tiaCompile").checked,
+        compile_authorized: byId("tiaCompileAuthorized").checked,
+        readonly_confirmed: true,
+      }),
+    });
+    state.tia.jobId = result.job_id;
+    pollTiaExport();
+  } catch (error) {
+    byId("tiaExportButton").disabled = false;
+    setTiaStatus("启动失败", "invalid");
+    byId("tiaExportLog").textContent = error.message;
+  }
+}
+
+function syncTiaMode() {
+  const attach = byId("tiaMode").value === "attach";
+  byId("tiaProjectField").hidden = attach;
+  byId("tiaLikeField").hidden = !attach;
+  if (attach) byId("tiaCompile").checked = false;
+  byId("tiaCompile").disabled = attach;
+  syncTiaCompileAuth();
+}
+
+function syncTiaCompileAuth() {
+  byId("tiaCompileAuthRow").hidden = !byId("tiaCompile").checked;
+  if (!byId("tiaCompile").checked) byId("tiaCompileAuthorized").checked = false;
+}
+
+function pollTiaExport() {
+  window.clearTimeout(state.tia.timer);
+  state.tia.timer = window.setTimeout(async () => {
+    if (!state.tia.jobId) return;
+    try {
+      const job = await requestJson(
+        `/api/tia/export/status?job_id=${encodeURIComponent(state.tia.jobId)}`,
+      );
+      const log = byId("tiaExportLog");
+      log.textContent = job.log || "（暂无输出）";
+      log.scrollTop = log.scrollHeight;
+      setTiaProgress(job);
+      if (job.status === "running") {
+        setTiaStatus(job.progress || "导出中", "busy");
+        pollTiaExport();
+        return;
+      }
+      byId("tiaExportButton").disabled = false;
+      state.tia.jobId = null;
+      if (job.status === "completed") {
+        byId("tiaProgressWrap").classList.remove("indeterminate");
+        byId("tiaProgressFill").style.width = "100%";
+        byId("tiaProgressText").textContent = "100% · 完成";
+        const manifest = job.manifest || {};
+        setTiaStatus(`完成 · ${manifest.total ?? "?"} 项 / 失败 ${manifest.failed ?? "?"}`, "done");
+        byId("exportDir").value = job.out_dir;
+        byId("tiaOutDir").value = job.out_dir;
+        invalidateProjectInfo();
+        showToast("SimaticML 导出完成，已填入导出目录。");
+      } else {
+        setTiaStatus("导出失败", "error");
+        byId("tiaProgressWrap").classList.remove("indeterminate");
+        byId("tiaProgressText").textContent = "已中断";
+        log.textContent += `\n\n${job.error || "导出失败"}`;
+      }
+    } catch (error) {
+      setTiaStatus("状态查询失败", "error");
+      byId("tiaExportLog").textContent = error.message;
+      byId("tiaExportButton").disabled = false;
+    }
+  }, 1500);
+}
+
+function setToolResult(title, status, message, kind = "") {
+  byId("toolResultTitle").textContent = title;
+  byId("toolResultStatus").textContent = status;
+  byId("toolResultStatus").className = kind ? `status-pill ${kind}` : "status-pill";
+  byId("toolResultOutput").textContent = message;
+}
+
+async function runVersionCheck() {
+  const exportDir = byId("versionCheckDir").value.trim() || byId("exportDir").value.trim();
+  if (!exportDir) {
+    setToolResult("导出完整性自检", "缺少参数", "请填写导出目录。", "invalid");
+    return;
+  }
+  byId("versionCheckButton").disabled = true;
+  setToolResult("导出完整性自检", "处理中", "正在检查命名空间指纹与导出完整性…", "busy");
+  try {
+    const result = await requestJson("/api/version-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ export_dir: exportDir }),
+    });
+    const warning = result.exit_code === 1;
+    setToolResult(
+      "导出完整性自检",
+      warning ? "完成 · 有警告" : "完成",
+      result.output || "（无输出）",
+      warning ? "" : "done",
+    );
+  } catch (error) {
+    setToolResult("导出完整性自检", "失败", error.message, "error");
+  } finally {
+    byId("versionCheckButton").disabled = false;
+  }
+}
+
+async function runVerify() {
+  byId("verifyButton").disabled = true;
+  setToolResult("解析基线校验", "处理中", "正在与解析基线逐项比对…", "busy");
+  try {
+    const result = await requestJson("/api/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model_dir: byId("verifyModelDir").value,
+        golden: byId("verifyGolden").value,
+      }),
+    });
+    const warning = result.exit_code === 1;
+    setToolResult(
+      "解析基线校验",
+      warning ? "完成 · 基线不一致" : "完成 · 基线一致",
+      result.output || "（无输出）",
+      warning ? "" : "done",
+    );
+  } catch (error) {
+    setToolResult("解析基线校验", "失败", error.message, "error");
+  } finally {
+    byId("verifyButton").disabled = false;
+  }
+}
+
+async function runRulesMarkdown() {
+  byId("rulesMdButton").disabled = true;
+  byId("rulesMdOutput").hidden = true;
+  setToolResult("规则清单生成", "处理中", "正在生成 Markdown 规则清单…", "busy");
+  try {
+    const result = await requestJson("/api/rules/markdown", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        standard: byId("standardSelect").value,
+        status: byId("rulesMdStatus").value,
+        category: byId("rulesMdCategory").value,
+        exclude_category: byId("rulesMdExclude").value,
+        only: byId("rulesMdOnly").value,
+        author: byId("rulesMdAuthor").value,
+        out: byId("rulesMdOut").value,
+      }),
+    });
+    byId("rulesMdOutput").textContent = result.markdown || "（未生成内容）";
+    byId("rulesMdOutput").hidden = false;
+    setToolResult(
+      "规则清单生成",
+      "完成",
+      `已写入 ${result.path}\n\n${result.output || ""}`,
+      "done",
+    );
+  } catch (error) {
+    setToolResult("规则清单生成", "失败", error.message, "error");
+  } finally {
+    byId("rulesMdButton").disabled = false;
+  }
+}
+
+async function runNewRule() {
+  if (!byId("newRuleConfirmed").checked) {
+    setToolResult("新建规则脚手架", "未确认", "请先勾选写操作确认。", "invalid");
+    return;
+  }
+  byId("newRuleButton").disabled = true;
+  setToolResult("新建规则脚手架", "处理中", "正在生成规则、测试与 fixture…", "busy");
+  try {
+    const result = await requestJson("/api/newrule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        confirmed: true,
+        id: byId("newRuleId").value.trim(),
+        standard: byId("standardSelect").value,
+        title: byId("newRuleTitle").value,
+        author: byId("newRuleAuthor").value,
+        category: byId("newRuleCategory").value,
+        checkpoints: byId("newRuleCheckpoints").value,
+        level: byId("newRuleLevel").value,
+        basis: byId("newRuleBasis").value,
+        status: byId("newRuleStatus").value,
+        slug: byId("newRuleSlug").value,
+      }),
+    });
+    setToolResult("新建规则脚手架", "完成", result.output || "已生成规则文件。", "done");
+  } catch (error) {
+    setToolResult("新建规则脚手架", "失败", error.message, "error");
+  } finally {
+    byId("newRuleButton").disabled = false;
+  }
+}
+
 function setResult(title, status, message, path = "") {
   byId("resultTitle").textContent = title;
   byId("resultStatus").textContent = status;
@@ -906,6 +1210,7 @@ async function runParseReport() {
         export_dir: byId("exportDir").value,
         model_dir: byId("modelDir").value,
         coverage_dir: byId("coverageDir").value,
+        golden: byId("coverageGolden").value,
       }),
     });
     const warning = result.parse_exit_code === 1;
@@ -945,6 +1250,10 @@ async function runCheck() {
         check_dir: byId("checkDir").value,
         profile: byId("profileSelect").value,
         category: byId("checkCategory").value,
+        exclude_category: byId("checkExcludeCategory").value,
+        only: byId("checkOnly").value.trim(),
+        status: byId("checkStatus").value,
+        author: byId("checkAuthor").value.trim(),
         project_info: state.projectInfoPath,
       }),
     });
@@ -1014,14 +1323,21 @@ async function loadRules() {
   const category = byId("rulesCategory").value;
   const params = new URLSearchParams({ standard });
   if (category) params.set("category", category);
+  const status = byId("rulesStatus").value;
+  if (status) params.set("status", status);
+  const author = byId("rulesAuthor").value.trim();
+  if (author) params.set("author", author);
+  const only = byId("rulesOnly").value.trim();
+  if (only) params.set("only", only);
   byId("rulesNotice").textContent = "正在读取规则目录…";
   try {
     const result = await requestJson(`/api/rules?${params.toString()}`);
     state.rules = result.rules;
     renderRules();
+    const scope = status === "all" ? "全部状态" : status || "enabled";
     byId("rulesNotice").textContent = result.rules.length
-      ? `显示 ${result.rules.length} 条 enabled 规则。`
-      : "该标准尚未配置可浏览的正式规则；SICAR 规则不会在此显示。";
+      ? `显示 ${result.rules.length} 条 ${scope} 规则。`
+      : "该标准在当前筛选条件下没有规则；SICAR 规则不会在 EDDI 下显示。";
   } catch (error) {
     state.rules = [];
     renderRules();
@@ -1069,6 +1385,9 @@ async function initialize() {
     setupSubtabs();
 
     byId("rulesCategory").addEventListener("change", loadRules);
+    byId("rulesStatus").addEventListener("change", loadRules);
+    byId("rulesAuthor").addEventListener("input", loadRules);
+    byId("rulesOnly").addEventListener("input", loadRules);
     byId("rulesSearch").addEventListener("input", renderRules);
     byId("openRulesButton").addEventListener("click", () => setDrawer(true));
     byId("closeRulesButton").addEventListener("click", () => setDrawer(false));
@@ -1116,6 +1435,15 @@ async function initialize() {
     byId("downloadTemplateButton").addEventListener("click", downloadTemplate);
     byId("exportWorkbookButton").addEventListener("click", exportWorkbook);
     byId("deriveButton").addEventListener("click", deriveFromProject);
+    byId("tiaExportButton").addEventListener("click", startTiaExport);
+    byId("tiaProjectPath").addEventListener("input", syncTiaDllToProject);
+    byId("tiaProjectPath").addEventListener("change", syncTiaDllToProject);
+    byId("tiaMode").addEventListener("change", syncTiaMode);
+    byId("tiaCompile").addEventListener("change", syncTiaCompileAuth);
+    byId("versionCheckButton").addEventListener("click", runVersionCheck);
+    byId("verifyButton").addEventListener("click", runVerify);
+    byId("rulesMdButton").addEventListener("click", runRulesMarkdown);
+    byId("newRuleButton").addEventListener("click", runNewRule);
     byId("importWorkbookInput").addEventListener("change", async (event) => {
       const file = event.target.files?.[0];
       event.target.value = "";
@@ -1143,6 +1471,8 @@ async function initialize() {
 
     maybeShowDraft();
     refreshSteps();
+    loadTiaEnvironments();
+    syncTiaMode();
   } catch (error) {
     setResult("前端初始化失败", "失败", error.message);
     byId("resultStatus").className = "status-pill error";
