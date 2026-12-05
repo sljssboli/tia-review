@@ -3,10 +3,27 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-STANDARDS_DIR = Path(__file__).resolve().parents[2] / "standards"
+
+def _resolve_standards_dir() -> Path:
+    """定位 standards 目录，兼容源码运行与 PyInstaller 打包。"""
+    override = os.environ.get("TIA_REVIEW_STANDARDS")
+    if override:
+        return Path(override).expanduser().resolve()
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        external = exe_dir / "standards"
+        if external.is_dir():
+            return external
+        return Path(getattr(sys, "_MEIPASS", exe_dir)) / "standards"
+    return Path(__file__).resolve().parents[2] / "standards"
+
+
+STANDARDS_DIR = _resolve_standards_dir()
 REGISTRY_FILE = STANDARDS_DIR / "frameworks.json"
 
 

@@ -8,6 +8,9 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
+import webbrowser
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,7 +19,15 @@ from urllib.parse import parse_qs, urlparse
 from . import frameworks, profile, projectinfo, projectinfo_derive, projectinfo_tables, xlsx
 from .rules import categories, registry
 
-ROOT = Path(__file__).resolve().parents[2]
+
+def _app_root() -> Path:
+    """相对路径与子进程工作目录：源码模式用仓库根，打包后用 exe 所在目录。"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parents[2]
+
+
+ROOT = _app_root()
 WEB_ROOT = Path(__file__).with_name("web_ui")
 MAX_BODY_SIZE = 8 * 1024 * 1024
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -262,13 +273,20 @@ def _derive_project_info(payload: dict) -> tuple[int, dict]:
     return 200, {"project_info": info, "notes": notes, "gaps": gaps}
 
 
+def _cli_command(arguments: list[str]) -> list[str]:
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--cli", *arguments]
+    return [sys.executable, "-m", "tia_review", *arguments]
+
+
 def _run_cli(arguments: list[str]) -> subprocess.CompletedProcess:
     env = os.environ.copy()
-    source_path = str(ROOT / "src")
-    existing = env.get("PYTHONPATH")
-    env["PYTHONPATH"] = source_path + (os.pathsep + existing if existing else "")
+    if not getattr(sys, "frozen", False):
+        source_path = str(ROOT / "src")
+        existing = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = source_path + (os.pathsep + existing if existing else "")
     return subprocess.run(
-        [sys.executable, "-m", "tia_review", *arguments],
+        _cli_command(arguments),
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -547,16 +565,37 @@ def create_server(port: int = 8765) -> LocalServer:
     return LocalServer(("127.0.0.1", port), RequestHandler)
 
 
+def _open_browser(url: str) -> None:
+    time.sleep(0.5)
+    try:
+        webbrowser.open(url)
+    except Exception:  # 打不开浏览器不影响本地服务
+        pass
+
+
+def _start_server(port: int) -> LocalServer:
+    try:
+        return create_server(port)
+    except OSError:
+        if port == 0:
+            raise
+        return create_server(0)  # 默认端口被占用时改用系统分配的端口
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="启动本机 tia-review 前端")
-    parser.add_argument("--port", type=int, default=8765, help="本地端口（默认 8765）")
+    parser.add_argument("--port", type=int, default=8765, help="本地端口（默认 8765，占用时自动改用空闲端口）")
+    parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
     args = parser.parse_args(argv)
     try:
-        server = create_server(args.port)
+        server = _start_server(args.port)
     except OSError as exc:
         parser.error(f"无法监听本地端口：{exc}")
-    print(f"tia-review UI: http://127.0.0.1:{server.server_address[1]}")
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"tia-review UI: {url}")
     print("仅监听本机；按 Ctrl+C 停止。")
+    if not args.no_browser:
+        threading.Thread(target=_open_browser, args=(url,), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

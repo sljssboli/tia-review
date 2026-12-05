@@ -7,5 +7,8 @@
 __pycache__/
 *.pyc
 /tools/csharp/bin/
+/tools/build/.venv/
+/build/
+/dist/
 /导出-*/
 .gh_token

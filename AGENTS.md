@@ -138,7 +138,8 @@ python -m tia_review report --model model --out rpt
 │  ├─ export_group.ps1        # ✅ 已有：按块组导出
 │  ├─ export_all.ps1          # ✅ 块+UDT+变量表+AML+DB快照+manifest（含 -Compile 明细）
 │  ├─ compare_export.ps1      # ✅ PS/C# 导出 A/B 对比（文件清单 + SHA256 + 计数）
-│  └─ csharp/                 # ✅ 可选 C# 导出器（TiaExport.cs + build.ps1，仅 csc.exe）
+│  ├─ csharp/                 # ✅ 可选 C# 导出器（TiaExport.cs + build.ps1，仅 csc.exe）
+│  └─ build/                  # ✅ 分发版 exe 构建（entry.py + tia-review.spec + build_exe.ps1；PyInstaller 仅构建期用）
 ├─ src/tia_review/
 │  ├─ ir.py                   # ★ 冻结契约（§4），其他人只 import
 │  ├─ errors.py               # TiaReviewError / ParseError / ProjectFatal
