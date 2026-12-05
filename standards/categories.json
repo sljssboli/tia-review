@@ -16,7 +16,7 @@
     {"name": "报警与ProDiag", "alias": "alarm", "description": "ProDiag 组/监视块/实例、报警文本"},
     {"name": "调试与屏蔽", "alias": "debug", "description": "UserDebugDB / UserDebugSafetyDB 屏蔽点"},
     {"name": "模式区配置", "alias": "opmode", "description": "CallOpmodePanel、模式编号、面板/条件复位块"},
-    {"name": "AGV/物流接口", "alias": "agv", "description": "AGV 握手、共享区信号、料框物料号"},
-    {"name": "LineMES能源采集", "alias": "mes", "description": "能源采集链、电表实例、Energy_MS 结构"}
+    {"name": "AGV/物流接口", "alias": "agv", "status": "reserved", "description": "预留分类；待确认标准依据并建立规则后启用"},
+    {"name": "LineMES能源采集", "alias": "mes", "status": "reserved", "description": "预留分类；待确认标准依据并建立规则后启用"}
   ]
 }

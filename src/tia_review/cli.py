@@ -7,11 +7,16 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import inspect
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Iterable
 
 from . import __version__, xmlio
+from .rules.base import Rule
 
 EXIT_OK = 0
 EXIT_WARN = 1
@@ -23,6 +28,23 @@ EXIT_ERROR = 4
 def _fail(msg: str, code: int = EXIT_ARGS) -> int:
     print(f"错误: {msg}", file=sys.stderr)
     return code
+
+
+def _ruleset_fingerprint(rules: Iterable[Rule], standard: dict) -> str:
+    """指纹覆盖本次规则源码与生效参数，避免旧报告与新检查集混淆。"""
+    digest = hashlib.sha256()
+    for rule in sorted(rules, key=lambda item: item.id):
+        source = inspect.getsourcefile(type(rule))
+        if source is None:
+            raise RuntimeError(f"无法定位规则源码：{rule.id}")
+        digest.update(rule.id.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(Path(source).read_bytes())
+        digest.update(b"\0")
+    digest.update(json.dumps(
+        standard, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8"))
+    return digest.hexdigest()[:12]
 
 
 # --------------------------------------------------------------------------
@@ -223,12 +245,14 @@ def cmd_check(args: argparse.Namespace) -> int:
         print(f"检查标准: {framework_label} ({framework_id})")
         if not rules_all:
             print("该标准尚未配置规则分类和规则。")
-        print("| 分类 | alias | 规则数 | enabled | 说明 |")
-        print("|---|---|---:|---:|---|")
+        print("| 分类 | alias | 状态 | 规则数 | enabled | 说明 |")
+        print("|---|---|---|---:|---:|---|")
         for d in cats.definitions(framework_id):
             name = d["name"]
-            print(f"| {name} | {d.get('alias', '')} | {counts.get(name, 0)} | "
-                  f"{enabled.get(name, 0)} | {d.get('description', '')} |")
+            state = "预留" if d.get("status") == "reserved" else "启用"
+            print(f"| {name} | {d.get('alias', '')} | {state} | "
+                  f"{counts.get(name, 0)} | {enabled.get(name, 0)} | "
+                  f"{d.get('description', '')} |")
         return EXIT_OK
 
     include, unknown1 = cats.resolve_many(args.category, framework_id)
@@ -349,9 +373,15 @@ def cmd_check(args: argparse.Namespace) -> int:
     for f in findings:
         by_level[f.level] = by_level.get(f.level, 0) + 1
     zone_map_summary = f"项目信息版本 {project_info['revision']}" if project_info else "不适用"
+    generated_at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    ruleset_id = _ruleset_fingerprint(rules, standard)
     lines = [
         "# 静态检查结果",
         "",
+        f"- 生成时间（UTC）：{generated_at}",
+        f"- 工具版本：`tia-review {__version__}`",
+        f"- 检查集标识：`{framework_id}/{__version__}/{ruleset_id}`"
+        f"（含本次纳入的 {len(rules)} 条规则源码与生效参数）",
         f"- 检查标准：**{framework_label}**（`{framework_id}`）",
         f"- 导出目录：`{root}`",
         f"- 扫描 DB：**{len(dbs)}** 个（全局 + 实例）",

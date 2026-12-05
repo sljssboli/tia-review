@@ -25,6 +25,20 @@ def test_16_categories_in_order():
     assert categories.names() == EXPECTED, categories.names()
 
 
+def test_enabled_rule_and_category_counts():
+    enabled = [r for r in _rules() if r.framework == "sicar" and r.status == "enabled"]
+    assert len(enabled) == 45
+    assert len(categories.names()) == 16
+
+
+def test_empty_categories_are_explicitly_reserved():
+    definitions = categories.definitions()
+    used = {r.category for r in _rules() if r.framework == "sicar"}
+    empty = [item for item in definitions if item["name"] not in used]
+    assert {item["name"] for item in empty} == {"AGV/物流接口", "LineMES能源采集"}
+    assert all(item.get("status") == "reserved" for item in empty)
+
+
 def test_every_enabled_rule_has_valid_category():
     bad = [(r.id, r.category) for r in _rules()
            if r.status == "enabled" and r.category not in EXPECTED]
@@ -74,13 +88,6 @@ def test_filter_include_then_exclude():
 def test_no_filter_runs_all_enabled():
     rs = registry.filter_rules(_rules())
     assert len(rs) == len([r for r in _rules() if r.status == "enabled"])
-
-
-def test_categories_have_zero_rule_entries_still_listed():
-    # 分类可以先建、规则后补；列表不能因为 0 条规则而消失
-    used = {r.category for r in _rules()}
-    empty = [c for c in EXPECTED if c not in used]
-    assert len(empty) >= 1
 
 
 if __name__ == "__main__":

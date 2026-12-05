@@ -61,6 +61,12 @@ def render_coverage(rep: dict, baseline: dict | None = None) -> str:
     L.append("")
     up = rep.get("unsupported_parts") or {}
     if up:
+        total = sum(up.values())
+        L.append(f"> **解析覆盖警告：** 共发现 **{total}** 次未支持元件/结构。相关网络可能未完整解析；"
+                 "此计数不等同于规则违规，也不能据此认定程序符合标准。")
+        L.append("")
+        L.append(f"共 **{len(up)}** 类、**{total}** 次：")
+        L.append("")
         L.append("| 元件 | 次数 |")
         L.append("|---|---:|")
         for k, v in list(up.items())[:20]:

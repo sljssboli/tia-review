@@ -13,8 +13,8 @@
 | 标准框架 | `sicar`（45 条 SICAR 规则）与 `eddi`（框架入口已建，规则/分类待梳理） |
 | SICAR 规则 | **45 条**（`A01–A14`、`C01–C07`、`D01–D02`、`G01–G02`、`N01–N02`、`R01–R12`（R13 未使用）、`R14–R17`、`T01–T02`） |
 | SICAR 规则分类 | **16 类**，支持 include / exclude 开关 |
-| 测试 | **54 个测试文件** |
-| 依赖 | **零第三方依赖**（仅 Python 标准库） |
+| 测试 | **57 个测试文件**（pytest） |
+| 依赖 | **零运行时依赖**（仅 Python 标准库）；开发测试可选安装 pytest |
 | 实测工程 | TIA V19 / RF-PLC19：753 个 XML、9 928 条语句、299 个 DB |
 | 规则清单 | 由 `python -m tia_review rules --md --out rules.md` 自动生成，勿手改 |
 
@@ -129,6 +129,17 @@ python -m tia_review check --standard sicar --in C:\tx\run1 `
 
 - `检查结果-全规则\check-report.md`（人看）
 - `检查结果-全规则\findings.csv`（机读，Excel 可开）
+
+### 开发与测试
+
+核心工具只依赖 Python 标准库。开发者可安装可编辑包及 pytest 测试依赖：
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m pytest
+```
+
+仓库 CI 在 Python 3.10 和 3.12 上运行同一套 pytest 测试，并验证 SICAR enabled 规则数与分类预留状态。
 
 ### 本机 Web 前端
 
