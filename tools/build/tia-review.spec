@@ -28,6 +28,7 @@ impl_datas = [
 datas = impl_datas + [
     (str(SRC / "tia_review" / "web_ui"), "tia_review/web_ui"),
     (str(ROOT / "standards"), "standards"),
+    (str(ROOT / "goldens"), "goldens"),
     (str(ROOT / "tools" / "export_all.ps1"), "tools"),
 ]
 

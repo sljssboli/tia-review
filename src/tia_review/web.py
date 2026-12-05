@@ -230,6 +230,7 @@ def _tia_environments() -> dict:
         "export_script": str(EXPORT_SCRIPT),
         "export_script_exists": EXPORT_SCRIPT.is_file(),
         "python_bits": 64 if sys.maxsize > 2 ** 32 else 32,
+        "frozen": bool(getattr(sys, "frozen", False)),
         "versions": versions,
     }
 
@@ -778,10 +779,28 @@ def _run_version_check(payload: dict) -> tuple[int, dict]:
     return _command_result(result, "导出完整性自检", accepted_codes={0, 1})
 
 
+def _find_default_golden() -> Path | None:
+    candidates = [ROOT / "goldens" / "parse_baseline.json"]
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        candidates.append(Path(bundle) / "goldens" / "parse_baseline.json")
+    candidates.append(Path(__file__).resolve().parents[2] / "goldens" / "parse_baseline.json")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def _run_verify(payload: dict) -> tuple[int, dict]:
     model_dir = _input_path(payload.get("model_dir"), "模型", must_exist=True)
-    golden = _input_file(
-        payload.get("golden") or "goldens/parse_baseline.json", "解析基线")
+    requested = payload.get("golden")
+    normalized = str(requested or "").strip().replace("\\", "/").lower()
+    if not normalized or normalized == "goldens/parse_baseline.json":
+        default = _find_default_golden()
+        golden = str(default) if default else _input_file(
+            "goldens/parse_baseline.json", "解析基线")
+    else:
+        golden = _input_file(requested, "解析基线")
     result = _run_cli(["verify", "--model", model_dir, "--golden", golden])
     return _command_result(result, "基线校验", accepted_codes={0, 1})
 

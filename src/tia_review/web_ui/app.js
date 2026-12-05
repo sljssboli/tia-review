@@ -923,6 +923,12 @@ async function loadTiaEnvironments() {
       addOption(select, item.dll, `${item.label}${item.exists ? "" : " · 缺少 DLL"}`);
     }
     if (!env.versions.length) addOption(select, "", "未检测到 TIA Portal V16/V17/V19");
+    if (env.frozen) {
+      const newRuleButton = byId("newRuleButton");
+      newRuleButton.disabled = true;
+      newRuleButton.title = "分发版不包含源码目录，无法生成规则脚手架";
+      byId("newRuleConfirmed").disabled = true;
+    }
     const problems = [];
     if (!env.powershell_exists) problems.push(`未找到 PowerShell 5.1 x64：${env.powershell}`);
     if (!env.export_script_exists) problems.push(`未找到导出脚本：${env.export_script}`);

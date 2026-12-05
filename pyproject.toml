@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tia-review"
-version = "0.2.1"
+version = "0.2.2"
 description = "多标准 PLC 程序只读检查：Openness 导出 → IR → 隔离的静态规则框架"
 requires-python = ">=3.10"
 dependencies = []          # 硬约束：零第三方依赖（AGENTS.md §1.3）

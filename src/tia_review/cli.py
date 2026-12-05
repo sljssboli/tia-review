@@ -442,6 +442,11 @@ def cmd_newrule(args: argparse.Namespace) -> int:
     from .rules import categories as cats
     from .scaffold import FIXTURE_README, RULE_TEMPLATE, TEST_TEMPLATE, slugify
 
+    if getattr(sys, "frozen", False):
+        return _fail(
+            "分发版不包含源码目录，无法生成规则脚手架；请在源码仓库运行 newrule",
+            EXIT_ARGS)
+
     rid = (args.id or "").strip()
     if not rid:
         return _fail("规则 ID 不能为空", EXIT_ARGS)

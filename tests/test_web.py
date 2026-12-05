@@ -378,6 +378,23 @@ def test_check_forwards_rule_filters():
         assert "--exclude-category" in arguments
 
 
+def test_verify_uses_bundled_default_golden(tmp_path):
+    (tmp_path / "goldens").mkdir()
+    (tmp_path / "goldens" / "parse_baseline.json").write_text("{}", encoding="utf-8")
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    fake = SimpleNamespace(returncode=0, stdout="ok", stderr="")
+    with patch("tia_review.web.ROOT", tmp_path), patch(
+        "tia_review.web._run_cli", return_value=fake
+    ) as run_cli:
+        status, _ = _run_verify({
+            "model_dir": str(model_dir), "golden": "goldens/parse_baseline.json"})
+    assert status == 200
+    arguments = run_cli.call_args.args[0]
+    assert arguments[arguments.index("--golden") + 1] == str(
+        (tmp_path / "goldens" / "parse_baseline.json").resolve())
+
+
 def test_version_check_and_verify_wrap_cli_output():
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
