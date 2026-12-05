@@ -38,7 +38,21 @@ WORKBOOK_NAME = "project-info.xlsx"
 PROJECT_SUFFIXES = {".ap16", ".ap17", ".ap19"}
 MAX_EXPORT_JOBS = 8
 EXPORT_LOG_LINES = 400
-EXPORT_SCRIPT = ROOT / "tools" / "export_all.ps1"
+
+
+def _find_export_script() -> Path:
+    candidates = [ROOT / "tools" / "export_all.ps1"]
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        candidates.append(Path(bundle) / "tools" / "export_all.ps1")
+    candidates.append(Path(__file__).resolve().parents[2] / "tools" / "export_all.ps1")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[-1]
+
+
+EXPORT_SCRIPT = _find_export_script()
 
 
 def _framework_data() -> list[dict]:
@@ -221,10 +235,49 @@ def _tia_environments() -> dict:
 
 
 def _input_project_file(value: object) -> str:
-    path = Path(_input_file(value, "博途工程"))
-    if path.suffix.lower() not in PROJECT_SUFFIXES:
-        raise ValueError("博途工程文件必须是 .ap16/.ap17/.ap19")
-    return str(path)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("请填写博途工程文件或工程目录")
+    path = Path(value.strip()).expanduser()
+    if not path.is_absolute():
+        path = ROOT / path
+    path = path.resolve()
+    if path.is_file():
+        if path.suffix.lower() not in PROJECT_SUFFIXES:
+            raise ValueError("博途工程文件必须是 .ap16/.ap17/.ap19")
+        return str(path)
+    if not path.is_dir():
+        raise ValueError(f"博途工程路径不存在：{path}")
+    candidates: list[Path] = []
+    for entry in sorted(path.iterdir()):
+        if entry.is_file() and entry.suffix.lower() in PROJECT_SUFFIXES:
+            candidates.append(entry)
+    if not candidates:
+        for child in sorted(path.iterdir()):
+            if not child.is_dir():
+                continue
+            for entry in sorted(child.iterdir()):
+                if entry.is_file() and entry.suffix.lower() in PROJECT_SUFFIXES:
+                    candidates.append(entry)
+    if not candidates:
+        raise ValueError(f"目录下未找到 .ap16/.ap17/.ap19 工程文件：{path}")
+    if len(candidates) == 1:
+        return str(candidates[0])
+    matched = [item for item in candidates if item.stem.lower() == path.name.lower()]
+    if len(matched) == 1:
+        return str(matched[0])
+    listing = "、".join(item.name for item in candidates[:6])
+    raise ValueError(f"目录下找到多个工程文件，请直接填写其中一个：{listing}")
+
+
+def _resolve_project_payload(payload: dict) -> tuple[int, dict]:
+    resolved = _input_project_file(payload.get("path"))
+    match = re.search(r"\.ap(\d+)$", resolved, re.I)
+    version = f"V{match.group(1)}" if match else ""
+    return 200, {
+        "project_path": resolved,
+        "name": Path(resolved).stem,
+        "version": version,
+    }
 
 
 def _resolve_openness_dll(payload: dict) -> str:
@@ -468,7 +521,12 @@ def _start_export(payload: dict) -> tuple[int, dict]:
         _EXPORT_JOBS[job_id] = job
         _prune_export_jobs()
     threading.Thread(target=_run_export_job, args=(job,), daemon=True).start()
-    return 202, {"job_id": job_id, "out_dir": request["out_dir"], "status": "running"}
+    return 202, {
+        "job_id": job_id,
+        "project_path": request["project_path"],
+        "out_dir": request["out_dir"],
+        "status": "running",
+    }
 
 
 def _export_status(job_id: str) -> tuple[int, dict]:
@@ -933,6 +991,8 @@ def _dispatch_post(path: str, payload: dict) -> tuple[int, dict]:
         return _run_newrule(payload)
     if path == "/api/tia/export":
         return _start_export(payload)
+    if path == "/api/tia/resolve-project":
+        return _resolve_project_payload(payload)
     return 404, {"error": "未找到该 API"}
 
 

@@ -327,6 +327,13 @@ a { color: inherit; }
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.tia-project-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tia-project-row input { flex: 1; }
+.tia-project-row .button { margin-top: 0; white-space: nowrap; }
 .tia-advanced {
   margin-top: 12px;
   padding: 10px 12px;

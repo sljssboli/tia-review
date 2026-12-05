@@ -103,10 +103,14 @@
                   <span>项目名匹配（附着模式）</span>
                   <input id="tiaProjectLike" type="text" placeholder="例如 *PLC19*" autocomplete="off">
                 </label>
-                <label class="field span-2" id="tiaProjectField">
-                  <span>博途工程文件</span>
-                  <input id="tiaProjectPath" type="text" placeholder="例如：D:\项目\RF-PLC19.ap19" autocomplete="off">
-                </label>
+                <div class="field span-2" id="tiaProjectField">
+                  <span>博途工程文件或工程目录</span>
+                  <div class="tia-project-row">
+                    <input id="tiaProjectPath" type="text" placeholder="填写工程目录（如 D:\项目\RF-PLC19）或 .ap19 文件" autocomplete="off">
+                    <button id="tiaDetectButton" class="button secondary small-button" type="button">检测工程</button>
+                  </div>
+                  <small id="tiaProjectHint">支持只填工程所在目录，自动查找 .ap16/.ap17/.ap19。</small>
+                </div>
                 <label class="field">
                   <span>Openness 版本</span>
                   <select id="tiaDllSelect"></select>

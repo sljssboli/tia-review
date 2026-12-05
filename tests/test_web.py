@@ -24,6 +24,7 @@ from tia_review.web import (
     _run_rules_markdown,
     _run_verify,
     _run_version_check,
+    _resolve_project_payload,
     _save_project_info,
     _tia_environments,
     _validate_export_request,
@@ -513,6 +514,63 @@ def test_export_attach_and_advanced_switches():
         for token in ("-ProjectNameLike", "-Plc", "-WithDbSnapshot", "-WithAml", "-Compile"):
             assert token in script_text
         assert "-Project " not in script_text
+
+
+def test_resolve_project_accepts_directory(tmp_path):
+    project_dir = tmp_path / "RF-PLC19"
+    project_dir.mkdir()
+    ap19 = project_dir / "RF-PLC19.ap19"
+    ap19.write_text("<Engineering/>", encoding="utf-8")
+    status, body = _resolve_project_payload({"path": str(project_dir)})
+    assert status == 200
+    assert body["project_path"] == str(ap19.resolve())
+    assert body["version"] == "V19"
+
+    nested_root = tmp_path / "nested"
+    nested = nested_root / "inner"
+    nested.mkdir(parents=True)
+    ap17 = nested / "line.ap17"
+    ap17.write_text("<Engineering/>", encoding="utf-8")
+    status, body = _resolve_project_payload({"path": str(nested_root)})
+    assert body["project_path"] == str(ap17.resolve())
+    assert body["version"] == "V17"
+
+    multi = tmp_path / "multi"
+    multi.mkdir()
+    (multi / "A.ap19").write_text("<Engineering/>", encoding="utf-8")
+    (multi / "B.ap19").write_text("<Engineering/>", encoding="utf-8")
+    try:
+        _resolve_project_payload({"path": str(multi)})
+    except ValueError as exc:
+        assert "多个" in str(exc)
+    else:
+        raise AssertionError("多个工程文件时必须要求明确指定")
+
+
+def test_export_accepts_project_directory_and_bundled_script_path():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        project_dir = root / "proj"
+        project_dir.mkdir()
+        ap19 = project_dir / "demo.ap19"
+        ap19.write_text("<Engineering/>", encoding="utf-8")
+        dll = root / "Siemens.Engineering.dll"
+        dll.write_text("stub", encoding="utf-8")
+        script = root / "export_all.ps1"
+        script.write_text("# stub", encoding="utf-8")
+        powershell = root / "powershell.exe"
+        powershell.write_text("stub", encoding="utf-8")
+        with patch("tia_review.web.EXPORT_SCRIPT", script), patch(
+            "tia_review.web._powershell_path", return_value=powershell
+        ):
+            request = _validate_export_request({
+                "readonly_confirmed": True,
+                "mode": "headless",
+                "project_path": str(project_dir),
+                "out_dir": str(root / "export"),
+                "dll": str(dll),
+            })
+        assert request["project_path"] == str(ap19.resolve())
 
 
 if __name__ == "__main__":

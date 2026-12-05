@@ -143,7 +143,7 @@ python -m pytest
 
 ### 本机 Web 前端
 
-可在浏览器中使用项目检查工作台。工作台可直接关联博途工程文件（`.ap16/.ap17/.ap19`）并调用 `tools/export_all.ps1` 执行**只读 SimaticML 导出**：默认不编译、不保存、不下载、不导入，导出结束即释放博途实例；导出的目录随后用于解析、反向生成与静态检查。导出面板开放脚本全部开关（DB 快照、PLC 过滤、AML、附着实例、编译），其中编译需单独授权且永不保存。前端同时提供 `version-check` 导出完整性自检、`verify` 基线校验、`rules --md` 规则清单、`newrule` 规则脚手架，以及 `check` 的 only/status/author/分类/排除分类筛选。导出需要 Windows、PowerShell 5.1 x64、已安装的 TIA Portal 与 Openness，并且工程已在博途中编译并保存。
+可在浏览器中使用项目检查工作台。工作台可直接关联博途工程文件或**只填工程所在目录**（自动查找 `.ap16/.ap17/.ap19`）并调用内置的 `export_all.ps1` 执行**只读 SimaticML 导出**：默认不编译、不保存、不下载、不导入，导出结束即释放博途实例；导出的目录随后用于解析、反向生成与静态检查。导出面板开放脚本全部开关（DB 快照、PLC 过滤、AML、附着实例、编译），其中编译需单独授权且永不保存。前端同时提供 `version-check` 导出完整性自检、`verify` 基线校验、`rules --md` 规则清单、`newrule` 规则脚手架，以及 `check` 的 only/status/author/分类/排除分类筛选。导出需要 Windows、PowerShell 5.1 x64、已安装的 TIA Portal 与 Openness，并且工程已在博途中编译并保存；分发版已内置导出脚本，无需另外放置。
 
 ```powershell
 $env:PYTHONPATH = "$PWD\src"

@@ -937,7 +937,8 @@ async function loadTiaEnvironments() {
 }
 
 function syncTiaDllToProject() {
-  const match = byId("tiaProjectPath").value.trim().match(/\.ap(\d+)$/i);
+  const value = state.tia.projectPath || byId("tiaProjectPath").value.trim();
+  const match = value.match(/\.ap(\d+)$/i);
   if (!match || !state.tia.env) return;
   const wanted = `V${match[1]}`;
   const version = state.tia.env.versions.find(
@@ -946,14 +947,42 @@ function syncTiaDllToProject() {
   if (version) byId("tiaDllSelect").value = version.dll;
 }
 
+async function detectTiaProject() {
+  const path = byId("tiaProjectPath").value.trim();
+  if (!path) {
+    state.tia.projectPath = "";
+    byId("tiaProjectHint").textContent = "请填写工程目录或 .ap19 文件。";
+    return;
+  }
+  byId("tiaProjectHint").textContent = "正在查找工程文件…";
+  try {
+    const result = await requestJson("/api/tia/resolve-project", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    });
+    state.tia.projectPath = result.project_path;
+    byId("tiaProjectHint").textContent =
+      `已识别：${result.project_path}${result.version ? `（${result.version}）` : ""}`;
+    syncTiaDllToProject();
+  } catch (error) {
+    state.tia.projectPath = "";
+    byId("tiaProjectHint").textContent = error.message;
+  }
+}
+
 async function startTiaExport() {
   if (!byId("tiaReadonlyConfirmed").checked) {
     byId("tiaEnvNotice").textContent = "请先勾选只读导出确认。";
     return;
   }
   const mode = byId("tiaMode").value;
+  if (mode === "headless") {
+    if (!state.tia.projectPath) await detectTiaProject();
+    if (!state.tia.projectPath) return;
+  }
   if (mode === "headless" && !byId("tiaProjectPath").value.trim()) {
-    byId("tiaEnvNotice").textContent = "无界面模式需要填写博途工程文件。";
+    byId("tiaEnvNotice").textContent = "无界面模式需要填写博途工程文件或目录。";
     return;
   }
   if (byId("tiaCompile").checked && !byId("tiaCompileAuthorized").checked) {
@@ -980,7 +1009,7 @@ async function startTiaExport() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mode,
-        project_path: byId("tiaProjectPath").value,
+        project_path: state.tia.projectPath || byId("tiaProjectPath").value,
         project_name_like: byId("tiaProjectLike").value,
         plc: byId("tiaPlc").value,
         out_dir: outDir,
@@ -1436,8 +1465,12 @@ async function initialize() {
     byId("exportWorkbookButton").addEventListener("click", exportWorkbook);
     byId("deriveButton").addEventListener("click", deriveFromProject);
     byId("tiaExportButton").addEventListener("click", startTiaExport);
-    byId("tiaProjectPath").addEventListener("input", syncTiaDllToProject);
-    byId("tiaProjectPath").addEventListener("change", syncTiaDllToProject);
+    byId("tiaDetectButton").addEventListener("click", detectTiaProject);
+    byId("tiaProjectPath").addEventListener("input", () => {
+      state.tia.projectPath = "";
+      syncTiaDllToProject();
+    });
+    byId("tiaProjectPath").addEventListener("change", detectTiaProject);
     byId("tiaMode").addEventListener("change", syncTiaMode);
     byId("tiaCompile").addEventListener("change", syncTiaCompileAuth);
     byId("versionCheckButton").addEventListener("click", runVersionCheck);
